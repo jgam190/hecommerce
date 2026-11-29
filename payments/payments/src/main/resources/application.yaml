@@ -24,3 +24,15 @@ spring:
           spring.json.use.type.headers: false
           spring.json.value.default.type: com.br.unifor.payments.mensageria.dto.PedidoEvent
 
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, info, metrics, prometheus
+  endpoint:
+    health:
+      show-details: never
+  metrics:
+    tags:
+      application: ${spring.application.name}
+

@@ -1,9 +1,18 @@
 global:
-  scrape_interval: 5s
-
+  scrape_interval: 15s
+  evaluation_interval: 15s
 
 scrape_configs:
-  - job_name: 'spring-monitoramento'
+  - job_name: 'hecommerce'
     metrics_path: '/actuator/prometheus'
     static_configs:
-      - targets: ['host.docker.internal:8080']
+      - targets: ['gateway:8080']
+        labels: {service: gateway, environment: local}
+      - targets: ['auth:8080']
+        labels: {service: auth, environment: local}
+      - targets: ['products:8080']
+        labels: {service: products, environment: local}
+      - targets: ['orders:8080']
+        labels: {service: orders, environment: local}
+      - targets: ['notifications:8085']
+        labels: {service: notifications, environment: local}
