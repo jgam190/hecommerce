@@ -11,9 +11,11 @@ Products → Orders → Kafka através do Gateway.
   nota na seção 2).
 - Acesso à internet na primeira execução: as imagens baixam dependências do
   Docker Hub, do Gradle, do Maven Central e do npm.
-- Cerca de 6 GB de memória disponíveis para o Docker.
-- Portas livres no computador: `8080`, `8081`, `8082`, `8083`, `8085` e `5173`
-  (aplicações) e `5432`, `27018` e `9092` (infraestrutura).
+- Recomenda-se pelo menos 8 GB de memória disponíveis para o Docker ao iniciar
+  a pilha completa, incluindo Elasticsearch, Logstash e Kibana.
+- Portas livres no computador: `8080`, `8081`, `8082`, `8083`, `8085`, `5173`,
+  `9090`, `3000`, `9200` e `5601` (aplicações e observabilidade) e `5432`,
+  `27018` e `9092` (infraestrutura).
 
 Java e Node.js **não** são necessários: os serviços são compilados dentro das
 imagens Docker.
@@ -70,6 +72,10 @@ máquina):
 | Auth       | `http://localhost:8083` |
 | Notifications | `http://localhost:8085` |
 | Frontend   | `http://localhost:5173` |
+| Prometheus | `http://localhost:9090` |
+| Grafana    | `http://localhost:3000` |
+| Elasticsearch | `http://localhost:9200` |
+| Kibana     | `http://localhost:5601` |
 | PostgreSQL | `localhost:5432`        |
 | MongoDB    | `localhost:27018`       |
 | Kafka      | `localhost:9092`        |
@@ -245,7 +251,55 @@ O build/login do Auth atual ainda impede validar o fluxo completo de
 autenticação pelo frontend; veja a observação da seção 1. Os testes de
 Products, Orders e Notifications podem ser feitos pelas APIs descritas acima.
 
-## 7. Encerrar o ambiente
+## 7. Observabilidade
+
+O Compose principal inicia Prometheus, Grafana, Elasticsearch, Logstash e
+Kibana junto aos microsserviços. As interfaces são publicadas apenas em
+`localhost`. O Elasticsearch está sem autenticação e deve ser usado somente
+neste ambiente local.
+
+O usuário inicial do Grafana é `admin`. A senha padrão `admin` serve apenas
+para desenvolvimento; defina `GRAFANA_ADMIN_PASSWORD` no ambiente antes de
+subir o Compose para usar outra senha. O datasource Prometheus, o dashboard
+HeCommerce e as regras de alerta são provisionados automaticamente.
+
+Confira os alvos de coleta em `http://localhost:9090/targets`. Gateway, Auth,
+Products, Orders e Notifications devem aparecer como `UP`. Os endpoints
+Actuator podem ser consultados diretamente, por exemplo:
+
+```bash
+curl -fsS http://localhost:8083/actuator/health
+curl -fsS http://localhost:8082/actuator/prometheus | head
+```
+
+Abra o dashboard **HeCommerce - Observabilidade** no Grafana para consultar
+disponibilidade, requisições, erros HTTP, latência p95, memória e CPU, além dos
+contadores de pedidos e notificações. As regras ficam em **Alerting > Alert
+rules**; esta configuração não envia notificações externas.
+
+Para testar a coleta centralizada, crie um pedido conforme a seção 3 e abra
+Kibana em `http://localhost:5601`. Em Discover, crie uma data view com o padrão
+`hecommerce-*` e consulte o campo `service` para filtrar os eventos por
+microsserviço. Os logs continuam disponíveis em `docker compose logs`.
+
+Para validar a indisponibilidade, pare temporariamente Products e confira a
+regra de serviço indisponível no Grafana após a janela de avaliação; depois
+restaure o serviço:
+
+```bash
+docker compose stop products
+docker compose start products
+```
+
+O módulo `monitoramento` também pode ser iniciado isoladamente, sem conflitar
+com as portas do Compose principal. Ele fica em `http://localhost:8084`, com
+Prometheus em `http://localhost:9091` e Grafana em `http://localhost:3001`:
+
+```bash
+docker compose -f monitoramento/docker-compose.yml up --build -d
+```
+
+## 8. Encerrar o ambiente
 
 Para parar e remover os containers sem apagar os dados persistidos nos volumes:
 
@@ -266,8 +320,8 @@ imagens ao iniciar:
 docker compose up --build -d
 ```
 
-Para apagar também os dados (produtos, pedidos e mensagens do Kafka) e começar
-do zero:
+Para apagar também os dados (produtos, pedidos, mensagens do Kafka, histórico
+do Prometheus e logs do Elasticsearch) e começar do zero:
 
 ```bash
 docker compose down -v
