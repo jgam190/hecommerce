@@ -59,6 +59,7 @@ services:
     environment:
       SPRING_MONGODB_URI: mongodb://mongodb:27017/productsdb
       SERVER_PORT: 8080
+      SERVICES_AUTH_BASE_URL: http://auth:8080
     ports:
       - "127.0.0.1:8081:8080"
     depends_on:
@@ -100,6 +101,13 @@ services:
   auth:
     build:
       context: ./auth
+    environment:
+      SPRING_MONGODB_URI: mongodb://mongodb:27017/authdb
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+    depends_on:
+      mongodb:
+        condition: service_healthy
     ports:
       - "127.0.0.1:8083:8080"
     healthcheck:
@@ -189,6 +197,7 @@ services:
 
   elasticsearch:
     image: docker.elastic.co/elasticsearch/elasticsearch:8.19.0
+    restart: unless-stopped
     environment:
       discovery.type: single-node
       xpack.security.enabled: "false"
@@ -206,6 +215,7 @@ services:
 
   logstash:
     image: docker.elastic.co/logstash/logstash:8.19.0
+    restart: unless-stopped
     environment:
       LS_JAVA_OPTS: -Xms256m -Xmx256m
     volumes:
@@ -218,6 +228,7 @@ services:
     image: docker.elastic.co/kibana/kibana:8.19.0
     environment:
       ELASTICSEARCH_HOSTS: http://elasticsearch:9200
+      INTERACTIVESETUP_ENABLED: "false"
       NODE_OPTIONS: --max-old-space-size=512
     ports:
       - "127.0.0.1:5601:5601"
