@@ -23,21 +23,28 @@ function App() {
   const [authErro, setAuthErro] = useState("");
   const [authCarregando, setAuthCarregando] = useState(false);
 
+  // Estados para o painel de administração
+  const [produtoEditando, setProdutoEditando] = useState(null);
+  const [adminMensagem, setAdminMensagem] = useState("");
+  const [adminErro, setAdminErro] = useState("");
+  const [adminCarregando, setAdminCarregando] = useState(false);
+
   useEffect(() => {
     const token = sessionStorage.getItem(SESSION_KEY);
     if (!token) return;
     fetch(`${API_BASE}/auth/me`, { headers: { Authorization: `Bearer ${token}` } })
-      .then(async (res) => {
-        if (!res.ok) throw new Error("Sessão expirada");
-        setSessao({ token, usuario: await res.json() });
-      })
-      .catch(() => sessionStorage.removeItem(SESSION_KEY));
+        .then(async (res) => {
+          if (!res.ok) throw new Error("Sessão expirada");
+          setSessao({ token, usuario: await res.json() });
+        })
+        .catch(() => sessionStorage.removeItem(SESSION_KEY));
   }, []);
 
   const clienteId = "CLI-001";
 
-  // Busca inicial de produtos
-  useEffect(() => {
+  // Busca de produtos (reutilizável)
+  function carregarProdutos() {
+    setCarregando(true);
     fetch(`${API_BASE}/products`)
         .then((res) => {
           if (!res.ok) throw new Error("Erro ao carregar produtos");
@@ -49,6 +56,10 @@ function App() {
           setProdutos([]);
         })
         .finally(() => setCarregando(false));
+  }
+
+  useEffect(() => {
+    carregarProdutos();
   }, []);
 
   // Polling para carregar notificações a cada 5 segundos
@@ -120,11 +131,30 @@ function App() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
-      const dados = await resposta.json();
-      if (!resposta.ok) throw new Error(dados.erro || "Não foi possível autenticar.");
-      sessionStorage.setItem(SESSION_KEY, dados.token);
-      setSessao(dados);
-      setTela("");
+
+      const textoResposta = await resposta.text();
+      let dados = {};
+      if (textoResposta) {
+        try {
+          dados = JSON.parse(textoResposta);
+        } catch {
+          dados = { erro: textoResposta };
+        }
+      }
+
+      if (!resposta.ok) {
+        // Exibe o erro retornado pelo backend (ex: "E-mail já cadastrado." ou "Informe nome...")
+        throw new Error(dados.erro || dados.mensagem || "Não foi possível realizar a operação.");
+      }
+
+      // Como a API /register já retorna o token e o usuário, salvamos direto a sessão!
+      if (dados.token) {
+        sessionStorage.setItem(SESSION_KEY, dados.token);
+        setSessao(dados);
+        setTela("");
+      } else if (cadastro) {
+        setTela("login");
+      }
     } catch (err) {
       setAuthErro(err.message);
     } finally {
@@ -143,6 +173,80 @@ function App() {
           method: "POST", headers: { Authorization: `Bearer ${token}` },
         });
       } catch { /* O token já foi descartado no navegador. */ }
+    }
+  }
+
+  // Operações do Painel Administrativo de Produtos
+  async function salvarProdutoAdmin(evento) {
+    evento.preventDefault();
+    setAdminErro("");
+    setAdminMensagem("");
+    setAdminCarregando(true);
+
+    const formulario = new FormData(evento.currentTarget);
+    const body = {
+      nome: formulario.get("nome"),
+      descricao: formulario.get("descricao"),
+      preco: parseFloat(formulario.get("preco")),
+      estoque: parseInt(formulario.get("estoque"), 10),
+      categoria: formulario.get("categoria") || "Geral",
+      emoji: formulario.get("emoji") || "📦",
+      ativo: true,
+    };
+
+    const editando = Boolean(produtoEditando);
+    const url = editando
+        ? `${API_BASE}/products/${produtoEditando.id}`
+        : `${API_BASE}/products`;
+    const method = editando ? "PUT" : "POST";
+
+    try {
+      const resposta = await fetch(url, {
+        method,
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${sessao?.token}`,
+        },
+        body: JSON.stringify(body),
+      });
+
+      if (!resposta.ok) {
+        throw new Error("Não foi possível salvar o produto. Verifique suas permissões.");
+      }
+
+      setAdminMensagem(editando ? "Produto atualizado com sucesso!" : "Produto cadastrado com sucesso!");
+      setProdutoEditando(null);
+      carregarProdutos();
+    } catch (err) {
+      setAdminErro(err.message);
+    } finally {
+      setAdminCarregando(false);
+    }
+  }
+
+  async function alternarStatusProduto(produto) {
+    setAdminErro("");
+    setAdminMensagem("");
+    const desativando = produto.ativo;
+    const url = desativando
+        ? `${API_BASE}/products/${produto.id}`
+        : `${API_BASE}/products/${produto.id}/restore`;
+    const method = desativando ? "DELETE" : "PUT";
+
+    try {
+      const resposta = await fetch(url, {
+        method,
+        headers: { Authorization: `Bearer ${sessao?.token}` },
+      });
+
+      if (!resposta.ok) {
+        throw new Error("Falha ao alterar o status do produto.");
+      }
+
+      setAdminMensagem(desativando ? "Produto desativado!" : "Produto restaurado!");
+      carregarProdutos();
+    } catch (err) {
+      setAdminErro(err.message);
     }
   }
 
@@ -165,20 +269,20 @@ function App() {
 
           <nav className="acoes">
             {sessao ? (
-              <>
-                <button className="botao-entrar" onClick={() => setTela("perfil")}>
-                  {sessao.usuario.nome} {sessao.usuario.role === "ADMIN" ? "★" : ""}
-                </button>
-                {sessao.usuario.role === "ADMIN" && (
-                  <button className="botao-conta" onClick={() => setTela("admin")}>Administração</button>
-                )}
-                <button className="botao-sair" onClick={sair}>Sair</button>
-              </>
+                <>
+                  <button className="botao-entrar" onClick={() => setTela("perfil")}>
+                    {sessao.usuario.nome} {sessao.usuario.role === "ADMIN" ? "★" : ""}
+                  </button>
+                  {sessao.usuario.role === "ADMIN" && (
+                      <button className="botao-conta" onClick={() => { setAdminErro(""); setAdminMensagem(""); setTela("admin"); }}>Administração</button>
+                  )}
+                  <button className="botao-sair" onClick={sair}>Sair</button>
+                </>
             ) : (
-              <>
-                <button className="botao-entrar" onClick={() => { setAuthErro(""); setTela("login"); }}>Entrar</button>
-                <button className="botao-conta" onClick={() => { setAuthErro(""); setTela("cadastro"); }}>Criar conta</button>
-              </>
+                <>
+                  <button className="botao-entrar" onClick={() => { setAuthErro(""); setTela("login"); }}>Entrar</button>
+                  <button className="botao-conta" onClick={() => { setAuthErro(""); setTela("cadastro"); }}>Criar conta</button>
+                </>
             )}
 
             <button
@@ -275,10 +379,10 @@ function App() {
                       <article className="produto" key={produto.id}>
                         <div className="produto-imagem">
                           <span className="produto-etiqueta">Destaque</span>
-                          <span className="produto-emoji">{produto.emoji}</span>
+                          <span className="produto-emoji">{produto.emoji || "📦"}</span>
                         </div>
                         <div className="produto-info">
-                          <span className="produto-categoria">{produto.categoria}</span>
+                          <span className="produto-categoria">{produto.categoria || "Geral"}</span>
                           <h3>{produto.nome}</h3>
                           <strong className="preco">{formatCurrency(produto.preco)}</strong>
                           <button
@@ -319,7 +423,7 @@ function App() {
               >
                 <button
                     className="fechar-modal"
-                    onClick={() => setTela("")}
+                    onClick={() => { setTela(""); setProdutoEditando(null); }}
                     aria-label="Fechar"
                 >
                   ×
@@ -368,22 +472,99 @@ function App() {
                 )}
 
                 {tela === "perfil" && sessao && (
-                  <>
-                    <span className="subtitulo">MINHA CONTA</span>
-                    <h2>{sessao.usuario.nome}</h2>
-                    <p>{sessao.usuario.email}</p>
-                    <p>Perfil: <strong>{sessao.usuario.role === "ADMIN" ? "Administrador" : "Cliente"}</strong></p>
-                    <button className="botao-adicionar" onClick={sair}>Sair da conta</button>
-                  </>
+                    <>
+                      <span className="subtitulo">MINHA CONTA</span>
+                      <h2>{sessao.usuario.nome}</h2>
+                      <p>{sessao.usuario.email}</p>
+                      <p>Perfil: <strong>{sessao.usuario.role === "ADMIN" ? "Administrador" : "Cliente"}</strong></p>
+                      <button className="botao-adicionar" onClick={sair}>Sair da conta</button>
+                    </>
                 )}
 
                 {tela === "admin" && sessao?.usuario.role === "ADMIN" && (
-                  <>
-                    <span className="subtitulo">PAINEL ADMINISTRATIVO</span>
-                    <h2>Gerenciar loja</h2>
-                    <p>Você tem permissão para cadastrar, editar, desativar e restaurar produtos.</p>
-                    <p>O formulário de gestão de produtos será integrado nesta área. A API já verifica as permissões do administrador.</p>
-                  </>
+                    <>
+                      <span className="subtitulo">PAINEL ADMINISTRATIVO</span>
+                      <h2>{produtoEditando ? "Editar Produto" : "Cadastrar Produto"}</h2>
+
+                      <form onSubmit={salvarProdutoAdmin} style={{ marginBottom: "20px" }}>
+                        <label htmlFor="prod-nome">Nome</label>
+                        <input id="prod-nome" name="nome" type="text" defaultValue={produtoEditando?.nome || ""} required />
+
+                        <label htmlFor="prod-desc">Descrição</label>
+                        <input id="prod-desc" name="descricao" type="text" defaultValue={produtoEditando?.descricao || ""} required />
+
+                        <div style={{ display: "flex", gap: "10px" }}>
+                          <div style={{ flex: 1 }}>
+                            <label htmlFor="prod-preco">Preço (R$)</label>
+                            <input id="prod-preco" name="preco" type="number" step="0.01" defaultValue={produtoEditando?.preco || ""} required />
+                          </div>
+                          <div style={{ flex: 1 }}>
+                            <label htmlFor="prod-estoque">Estoque</label>
+                            <input id="prod-estoque" name="estoque" type="number" defaultValue={produtoEditando?.estoque ?? 10} required />
+                          </div>
+                        </div>
+
+                        <div style={{ display: "flex", gap: "10px" }}>
+                          <div style={{ flex: 2 }}>
+                            <label htmlFor="prod-cat">Categoria</label>
+                            <input id="prod-cat" name="categoria" type="text" defaultValue={produtoEditando?.categoria || "Geral"} />
+                          </div>
+                          <div style={{ flex: 1 }}>
+                            <label htmlFor="prod-emoji">Emoji</label>
+                            <input id="prod-emoji" name="emoji" type="text" defaultValue={produtoEditando?.emoji || "📦"} />
+                          </div>
+                        </div>
+
+                        {adminErro && <p className="erro-produtos" role="alert">{adminErro}</p>}
+                        {adminMensagem && <p style={{ color: "#22c55e", fontWeight: "bold", margin: "8px 0" }}>{adminMensagem}</p>}
+
+                        <div style={{ display: "flex", gap: "8px", marginTop: "12px" }}>
+                          <button className="botao-adicionar" type="submit" disabled={adminCarregando}>
+                            {adminCarregando ? "Salvando..." : produtoEditando ? "Atualizar" : "Salvar"}
+                          </button>
+                          {produtoEditando && (
+                              <button
+                                  type="button"
+                                  className="limpar-carrinho"
+                                  onClick={() => setProdutoEditando(null)}
+                              >
+                                Cancelar Edição
+                              </button>
+                          )}
+                        </div>
+                      </form>
+
+                      <h3>Catálogo Atual</h3>
+                      <div className="itens-carrinho" style={{ maxHeight: "250px", overflowY: "auto" }}>
+                        {produtos.map((p) => (
+                            <div key={p.id} className="item-carrinho" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                              <div>
+                                <strong>{p.emoji || "📦"} {p.nome}</strong>
+                                <span style={{ marginLeft: "8px", fontSize: "0.85em", opacity: 0.8 }}>
+                              {formatCurrency(p.preco)} ({p.ativo !== false ? "Ativo" : "Inativo"})
+                            </span>
+                              </div>
+                              <div style={{ display: "flex", gap: "6px" }}>
+                                <button
+                                    type="button"
+                                    onClick={() => setProdutoEditando(p)}
+                                    style={{ padding: "4px 8px", fontSize: "12px" }}
+                                >
+                                  ✏️ Edit
+                                </button>
+                                <button
+                                    type="button"
+                                    className="limpar-carrinho"
+                                    onClick={() => alternarStatusProduto(p)}
+                                    style={{ padding: "4px 8px", fontSize: "12px" }}
+                                >
+                                  {p.ativo !== false ? "Desativar" : "Restaurar"}
+                                </button>
+                              </div>
+                            </div>
+                        ))}
+                      </div>
+                    </>
                 )}
 
                 {tela === "carrinho" && (
@@ -397,7 +578,7 @@ function App() {
                             <div className="itens-carrinho">
                               {itensAgrupados.map((item) => (
                                   <div className="item-carrinho" key={item.id}>
-                                    <span>{item.emoji} {item.nome} × {item.quantidade}</span>
+                                    <span>{item.emoji || "📦"} {item.nome} × {item.quantidade}</span>
                                     <strong>{formatCurrency(Number(item.preco) * item.quantidade)}</strong>
                                   </div>
                               ))}
@@ -470,7 +651,7 @@ function App() {
                                   <span>Valor: <strong>{formatCurrency(item.valorTotal)}</strong></span>
                                   {!item.lida && (
                                       <small style={{ color: "#3b82f6", fontWeight: "bold", marginTop: "4px" }}>
-                                        • Clique para marcar como lida
+                                        - Clique para marcar como lida
                                       </small>
                                   )}
                                 </div>

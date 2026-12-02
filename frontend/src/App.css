@@ -1,4 +1,3 @@
-
 :root {
   font-family: Inter, Arial, sans-serif;
   color: #202820;
@@ -138,6 +137,28 @@ a {
 .botao-carrinho span {
   font-size: 13px;
   color: #83dfa0;
+}
+
+.botao-notificacoes {
+  background: transparent;
+  border: none;
+  color: #d9e2dc;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  border-radius: 8px;
+  transition: all 0.2s ease;
+}
+
+.botao-notificacoes:hover {
+  color: #82dfa0;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.botao-notificacoes svg {
+  display: block;
 }
 
 .banner {
@@ -685,28 +706,4 @@ a {
   .modal {
     padding: 30px 22px;
   }
-
-
-  .botao-notificacoes {
-    background: transparent;
-    border: none;
-    color: #d9e2dc;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 8px;
-    border-radius: 8px;
-    transition: all 0.2s ease;
-  }
-
-  .botao-notificacoes:hover {
-    color: #82dfa0;
-    background: rgba(255, 255, 255, 0.08);
-  }
-
-  .botao-notificacoes svg {
-    display: block;
-  }
-
 }
