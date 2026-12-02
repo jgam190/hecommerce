@@ -74,3 +74,50 @@ services:
 
   auth:
     base-url: ${AUTH_SERVICE_URL:http://auth:8080}
+
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      productsCircuitBreaker:
+        sliding-window-size: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10000ms
+        permitted-number-of-calls-in-half-open-state: 3
+      ordersCircuitBreaker:
+        sliding-window-size: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10000ms
+        permitted-number-of-calls-in-half-open-state: 3
+      authCircuitBreaker:
+        sliding-window-size: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10000ms
+        permitted-number-of-calls-in-half-open-state: 3
+  timelimiter:
+    instances:
+      productsCircuitBreaker:
+        timeout-duration: 3s
+      ordersCircuitBreaker:
+        timeout-duration: 3s
+      authCircuitBreaker:
+        timeout-duration: 3s
+
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, info, metrics, prometheus, circuitbreakers, circuitbreakerevents
+  endpoint:
+    health:
+      show-details: never
+  health:
+    circuitbreakers:
+      enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      percentiles-histogram:
+        "[http.server.requests]": true

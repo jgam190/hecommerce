@@ -98,6 +98,7 @@ services:
       REDIS_HOST: redis
       REDIS_PORT: 6379
       JAVA_TOOL_OPTIONS: "-Xms128m -Xmx256m"
+      SERVER_PORT: 8080
     ports:
       - "127.0.0.1:8081:8080"
     depends_on:
@@ -158,7 +159,7 @@ services:
       JAVA_TOOL_OPTIONS: "-Xms128m -Xmx256m"
     depends_on:
       mongodb:
-        condition: service_started
+        condition: service_healthy
     ports:
       - "127.0.0.1:8083:8080"
     deploy:
@@ -272,9 +273,51 @@ services:
           cpus: '0.25'
           memory: 256M
 
+  notifications:
+    build: ./notifications
+    container_name: notifications-service
+    ports:
+      - "127.0.0.1:8085:8085"
+    environment:
+      - KAFKA_BOOTSTRAP_SERVERS=kafka:9092
+      - APP_KAFKA_TOPIC_PEDIDO=pedido-criado-topic
+    depends_on:
+      kafka:
+        condition: service_healthy
+      orders:
+        condition: service_healthy
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./monitoramento/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=7d"
+
+  grafana:
+    image: grafana/grafana:12.1.0
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./monitoramento/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoramento/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
 
 volumes:
   mongodb-data:
   postgres-data:
   kafka-data:
   redis-data:
+  prometheus-data:
+  grafana-data:

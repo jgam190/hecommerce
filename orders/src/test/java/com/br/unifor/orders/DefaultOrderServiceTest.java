@@ -10,6 +10,7 @@ import com.br.unifor.orders.domain.model.OrderRequest;
 import com.br.unifor.orders.domain.model.OrderResponse;
 import com.br.unifor.orders.domain.model.OrderStatus;
 import com.br.unifor.orders.domain.model.ProdutoDto;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -32,6 +33,7 @@ class DefaultOrderServiceTest {
     private ProductClient mockProductClient;
     private OrderRepository mockOrderRepo;
     private OrderEventPublisher mockEventPublisher;
+    private SimpleMeterRegistry meterRegistry;
 
     @BeforeEach
     void setUp() {
@@ -70,9 +72,10 @@ class DefaultOrderServiceTest {
 
         // Publisher de eventos mock
         mockEventPublisher = mock(OrderEventPublisher.class);
+        meterRegistry = new SimpleMeterRegistry();
 
         // Instanciar o serviço com os mocks
-        this.orderService = new DefaultOrderService(mockOrderRepo, mockProductClient, mockEventPublisher);
+        this.orderService = new DefaultOrderService(mockOrderRepo, mockProductClient, mockEventPublisher, meterRegistry);
     }
 
     @Test
@@ -112,6 +115,8 @@ class DefaultOrderServiceTest {
                         && "produto-1".equals(order.getItems().get(0).getProductId())
                         && new BigDecimal("39.98").equals(order.getItems().get(0).getSubtotal())));
         verify(mockEventPublisher).publishOrderCreated(any(Order.class));
+        assertEquals(1.0, meterRegistry.counter("orders.created").count());
+        assertEquals(1, meterRegistry.timer("orders.creation.duration", "outcome", "success").count());
     }
 
     @Test
@@ -122,5 +127,7 @@ class DefaultOrderServiceTest {
 
         assertThrows(IllegalArgumentException.class, () -> orderService.createOrder(request));
         verify(mockOrderRepo, never()).save(any(Order.class));
+        assertEquals(1.0, meterRegistry.counter("orders.creation.failed").count());
+        assertEquals(1, meterRegistry.timer("orders.creation.duration", "outcome", "failure").count());
     }
 }

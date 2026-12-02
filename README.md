@@ -11,9 +11,11 @@ Products → Orders → Kafka através do Gateway.
   nota na seção 2).
 - Acesso à internet na primeira execução: as imagens baixam dependências do
   Docker Hub, do Gradle, do Maven Central e do npm.
-- Cerca de 6 GB de memória disponíveis para o Docker.
-- Portas livres no computador: `8080`, `8081`, `8082`, `8083`, `8085` e `5173`
-  (aplicações) e `5432`, `27018` e `9092` (infraestrutura).
+- Recomenda-se pelo menos 8 GB de memória disponíveis para o Docker ao iniciar
+  toda a pilha de aplicações, bancos e monitoramento.
+- Portas livres no computador: `8080`, `8081`, `8082`, `8083`, `8085`, `5173`,
+  `9090` e `3000` (aplicações e observabilidade) e `5432`, `27018` e `9092`
+  (infraestrutura).
 
 Java e Node.js **não** são necessários: os serviços são compilados dentro das
 imagens Docker.
@@ -70,6 +72,8 @@ máquina):
 | Auth       | `http://localhost:8083` |
 | Notifications | `http://localhost:8085` |
 | Frontend   | `http://localhost:5173` |
+| Prometheus | `http://localhost:9090` |
+| Grafana    | `http://localhost:3000` |
 | PostgreSQL | `localhost:5432`        |
 | MongoDB    | `localhost:27018`       |
 | Kafka      | `localhost:9092`        |
@@ -245,7 +249,77 @@ O build/login do Auth atual ainda impede validar o fluxo completo de
 autenticação pelo frontend; veja a observação da seção 1. Os testes de
 Products, Orders e Notifications podem ser feitos pelas APIs descritas acima.
 
-## 7. Encerrar o ambiente
+## 7. Observabilidade
+
+O Compose principal inicia Prometheus, Grafana, Elasticsearch, Logstash e
+Kibana junto aos microsserviços. As interfaces são publicadas apenas em
+`localhost`. O Elasticsearch está sem autenticação e deve ser usado somente
+neste ambiente local.
+
+O usuário inicial do Grafana é `admin`. A senha padrão `admin` serve apenas
+para desenvolvimento; defina `GRAFANA_ADMIN_PASSWORD` no ambiente antes de
+subir o Compose para usar outra senha. O datasource Prometheus, o dashboard
+HeCommerce e as regras de alerta são provisionados automaticamente.
+
+Confira os alvos de coleta em `http://localhost:9090/targets`. Gateway, Auth,
+Products, Orders e Notifications devem aparecer como `UP`. Os endpoints
+Actuator podem ser consultados diretamente, por exemplo:
+
+```bash
+curl -fsS http://localhost:8083/actuator/health
+curl -fsS http://localhost:8082/actuator/prometheus | head
+```
+
+Abra o dashboard **HeCommerce - Observabilidade** no Grafana para consultar
+disponibilidade, requisições, erros HTTP, latência p95, memória e CPU, além dos
+contadores de pedidos e notificações. As regras ficam em **Alerting > Alert
+rules**; esta configuração não envia notificações externas.
+
+Os logs dos serviços são exibidos no console do Docker e podem ser consultados
+com `docker compose logs`; Prometheus e Grafana permanecem disponíveis para
+métricas e dashboards.
+
+Para validar a indisponibilidade, pare temporariamente Products e confira a
+regra de serviço indisponível no Grafana após a janela de avaliação; depois
+restaure o serviço:
+
+```bash
+docker compose stop products
+docker compose start products
+```
+
+O módulo `monitoramento` também pode ser iniciado isoladamente, sem conflitar
+com as portas do Compose principal. Ele fica em `http://localhost:8084`, com
+Prometheus em `http://localhost:9091` e Grafana em `http://localhost:3001`:
+
+```bash
+docker compose -f monitoramento/docker-compose.yml up --build -d
+```
+
+## 8. CI/CD com GitHub Actions
+
+O workflow `CI/CD` executa em pull requests destinados a `main` e em pushes
+para `main`. Ele valida o Compose, executa `build` e testes dos serviços Auth,
+Products, Orders, Gateway e Notifications, e roda `npm ci`, lint e build do
+frontend.
+
+Depois de um push em `main`, se todas as validações passarem, o workflow também
+constrói e publica as imagens no GitHub Container Registry (GHCR):
+
+- `ghcr.io/jgam190/hecommerce-auth`
+- `ghcr.io/jgam190/hecommerce-products`
+- `ghcr.io/jgam190/hecommerce-orders`
+- `ghcr.io/jgam190/hecommerce-gateway`
+- `ghcr.io/jgam190/hecommerce-notifications`
+- `ghcr.io/jgam190/hecommerce-frontend`
+
+Cada imagem recebe a tag `main` e uma tag imutável `sha-<commit>`. A publicação
+usa o `GITHUB_TOKEN` do workflow com permissão de escrita em packages; pull
+requests não publicam imagens. A visibilidade e as permissões de leitura das
+imagens são controladas nas configurações de cada pacote no GitHub. Este
+workflow não faz deploy automático.
+
+## 9. Encerrar o ambiente
 
 Para parar e remover os containers sem apagar os dados persistidos nos volumes:
 
@@ -266,8 +340,8 @@ imagens ao iniciar:
 docker compose up --build -d
 ```
 
-Para apagar também os dados (produtos, pedidos e mensagens do Kafka) e começar
-do zero:
+Para apagar também os dados (produtos, pedidos, mensagens do Kafka e histórico
+do Prometheus) e começar do zero:
 
 ```bash
 docker compose down -v
