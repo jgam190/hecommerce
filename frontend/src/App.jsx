@@ -1,5 +1,5 @@
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import "./App.css";
 import { CardPayment } from "@mercadopago/sdk-react";
 
@@ -13,10 +13,23 @@ function formatCurrency(value) {
     });
 }
 
+function chaveDoHistorico(sessao) {
+    return `hecommerce_search_history_${sessao?.usuario?.id || "guest"}`;
+}
+
+function carregarHistoricoLocal(chave) {
+    try {
+        const salvo = JSON.parse(localStorage.getItem(chave) || "[]");
+        return Array.isArray(salvo) ? salvo : [];
+    } catch {
+        return [];
+    }
+}
+
 function App() {
     const [busca, setBusca] = useState("");
     const [buscaAberta, setBuscaAberta] = useState(false);
-    const [historicoBusca, setHistoricoBusca] = useState([]);
+    const [historicoBusca, setHistoricoBusca] = useState(() => carregarHistoricoLocal(chaveDoHistorico(null)));
     const [historicoCarregando, setHistoricoCarregando] = useState(false);
     const [tela, setTela] = useState("");
     const [carrinho, setCarrinho] = useState([]);
@@ -64,6 +77,42 @@ function App() {
     const [usuariosAdminErro, setUsuariosAdminErro] = useState("");
     const [usuariosAdminMsg, setUsuariosAdminMsg] = useState("");
 
+    const chaveHistoricoLocal = chaveDoHistorico(sessao);
+
+    const carregarHistoricoBusca = useCallback(async (sessaoAtual) => {
+        const token = sessaoAtual?.token;
+        const chave = chaveDoHistorico(sessaoAtual);
+        if (token && sessionStorage.getItem(SESSION_KEY) !== token) return;
+
+        const local = carregarHistoricoLocal(chave);
+        setHistoricoBusca(local);
+
+        setHistoricoCarregando(Boolean(token));
+        if (!token) return;
+
+        try {
+            const resposta = await fetch(`${API_BASE}/products/history`, {
+                headers: { Authorization: `Bearer ${token}` },
+            });
+
+            if (resposta.ok) {
+                const dados = await resposta.json();
+                if (sessionStorage.getItem(SESSION_KEY) !== token) return;
+                setHistoricoBusca(dados);
+                localStorage.setItem(chave, JSON.stringify(dados));
+            }
+        } catch {
+            // Se o backend estiver indisponível, mantém o histórico local como fallback.
+        } finally {
+            if (sessionStorage.getItem(SESSION_KEY) === token) setHistoricoCarregando(false);
+        }
+    }, []);
+
+    const atualizarSessao = useCallback((novaSessao) => {
+        setSessao(novaSessao);
+        carregarHistoricoBusca(novaSessao);
+    }, [carregarHistoricoBusca]);
+
     // Recuperação da sessão
     useEffect(() => {
         const token = sessionStorage.getItem(SESSION_KEY);
@@ -76,51 +125,13 @@ function App() {
             .then(async (res) => {
                 if (!res.ok) throw new Error("Sessão expirada");
 
-                setSessao({
+                atualizarSessao({
                     token,
                     usuario: await res.json(),
                 });
             })
             .catch(() => sessionStorage.removeItem(SESSION_KEY));
-    }, []);
-
-    const chaveHistoricoLocal = sessao?.usuario?.id
-        ? `hecommerce_search_history_${sessao.usuario.id}`
-        : "hecommerce_search_history_guest";
-
-    function carregarHistoricoLocal() {
-        try {
-            const salvo = JSON.parse(localStorage.getItem(chaveHistoricoLocal) || "[]");
-            return Array.isArray(salvo) ? salvo : [];
-        } catch {
-            return [];
-        }
-    }
-
-    async function carregarHistoricoBusca() {
-        const local = carregarHistoricoLocal();
-        setHistoricoBusca(local);
-
-        if (!sessao?.token) return;
-
-        setHistoricoCarregando(true);
-
-        try {
-            const resposta = await fetch(`${API_BASE}/products/history`, {
-                headers: { Authorization: `Bearer ${sessao.token}` },
-            });
-
-            if (resposta.ok) {
-                const dados = await resposta.json();
-                setHistoricoBusca(dados);
-                localStorage.setItem(chaveHistoricoLocal, JSON.stringify(dados));
-            }
-        } catch {
-            // Se o backend estiver indisponível, mantém o histórico local como fallback.
-        } finally {
-            setHistoricoCarregando(false);
-        }
-    }
+    }, [atualizarSessao]);
 
     async function registrarPesquisa(termo) {
         const texto = (termo || busca).trim();
@@ -132,7 +143,7 @@ function App() {
             searchedAt: new Date().toISOString(),
         };
 
-        const atual = carregarHistoricoLocal().filter(
+        const atual = carregarHistoricoLocal(chaveHistoricoLocal).filter(
             (item) => item.term?.toLowerCase() !== texto.toLowerCase()
         );
 
@@ -167,7 +178,7 @@ function App() {
                     body: JSON.stringify({ term: texto }),
                 });
 
-                carregarHistoricoBusca();
+                carregarHistoricoBusca(sessao);
             } catch {
                 // Histórico local continua disponível caso Redis/backend falhe.
             }
@@ -196,12 +207,6 @@ function App() {
         setBuscaAberta(false);
         registrarPesquisa(termo);
     }
-
-    useEffect(() => {
-        carregarHistoricoBusca();
-        // Histórico é recarregado quando a identidade da sessão muda.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [sessao?.usuario?.id]);
 
     // Busca de produtos (reutilizável)
     async function carregarProdutos() {
@@ -349,7 +354,7 @@ function App() {
 
             if (dados.token) {
                 sessionStorage.setItem(SESSION_KEY, dados.token);
-                setSessao(dados);
+                atualizarSessao(dados);
                 setTela("");
             } else if (cadastro) {
                 setTela("login");
@@ -365,7 +370,7 @@ function App() {
     async function sair() {
         const token = sessao?.token;
 
-        setSessao(null);
+        atualizarSessao(null);
         sessionStorage.removeItem(SESSION_KEY);
         setTela("");
 
@@ -672,13 +677,6 @@ function App() {
         }
     }
 
-    useEffect(() => {
-        if (tela === "admin" && sessao?.usuario.role === "ADMIN") {
-            carregarUsuariosAdmin();
-        }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [tela, sessao]);
-
     return (
         <div className="site">
             <header className="cabecalho">
@@ -742,7 +740,7 @@ function App() {
                                     onClick={() => {
                                         setBuscaAberta(false);
                                         setTela("perfil");
-                                        carregarHistoricoBusca();
+                                        carregarHistoricoBusca(sessao);
                                     }}
                                 >
                                     Ver histórico completo
@@ -759,7 +757,7 @@ function App() {
                                 className="botao-entrar"
                                 onClick={() => {
                                     setTela("perfil");
-                                    carregarHistoricoBusca();
+                                    carregarHistoricoBusca(sessao);
                                 }}
                             >
                                 {sessao.usuario.nome}{" "}
@@ -773,6 +771,7 @@ function App() {
                                         setAdminErro("");
                                         setAdminMensagem("");
                                         setTela("admin");
+                                        carregarUsuariosAdmin();
                                     }}
                                 >
                                     Administração

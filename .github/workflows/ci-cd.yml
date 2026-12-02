@@ -20,6 +20,9 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Validate Compose configuration
+        env:
+          MERCADOPAGO_ACCESS_TOKEN: ci-validation-only
+          MERCADOPAGO_PUBLIC_KEY: ci-validation-only
         run: docker compose config --quiet
 
   validate-java:
