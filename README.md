@@ -12,10 +12,10 @@ Products → Orders → Kafka através do Gateway.
 - Acesso à internet na primeira execução: as imagens baixam dependências do
   Docker Hub, do Gradle, do Maven Central e do npm.
 - Recomenda-se pelo menos 8 GB de memória disponíveis para o Docker ao iniciar
-  a pilha completa, incluindo Elasticsearch, Logstash e Kibana.
+  toda a pilha de aplicações, bancos e monitoramento.
 - Portas livres no computador: `8080`, `8081`, `8082`, `8083`, `8085`, `5173`,
-  `9090`, `3000`, `9200` e `5601` (aplicações e observabilidade) e `5432`,
-  `27018` e `9092` (infraestrutura).
+  `9090` e `3000` (aplicações e observabilidade) e `5432`, `27018` e `9092`
+  (infraestrutura).
 
 Java e Node.js **não** são necessários: os serviços são compilados dentro das
 imagens Docker.
@@ -74,8 +74,6 @@ máquina):
 | Frontend   | `http://localhost:5173` |
 | Prometheus | `http://localhost:9090` |
 | Grafana    | `http://localhost:3000` |
-| Elasticsearch | `http://localhost:9200` |
-| Kibana     | `http://localhost:5601` |
 | PostgreSQL | `localhost:5432`        |
 | MongoDB    | `localhost:27018`       |
 | Kafka      | `localhost:9092`        |
@@ -277,10 +275,9 @@ disponibilidade, requisições, erros HTTP, latência p95, memória e CPU, além
 contadores de pedidos e notificações. As regras ficam em **Alerting > Alert
 rules**; esta configuração não envia notificações externas.
 
-Para testar a coleta centralizada, crie um pedido conforme a seção 3 e abra
-Kibana em `http://localhost:5601`. Em Discover, crie uma data view com o padrão
-`hecommerce-*` e consulte o campo `service` para filtrar os eventos por
-microsserviço. Os logs continuam disponíveis em `docker compose logs`.
+Os logs dos serviços são exibidos no console do Docker e podem ser consultados
+com `docker compose logs`; Prometheus e Grafana permanecem disponíveis para
+métricas e dashboards.
 
 Para validar a indisponibilidade, pare temporariamente Products e confira a
 regra de serviço indisponível no Grafana após a janela de avaliação; depois
@@ -299,7 +296,30 @@ Prometheus em `http://localhost:9091` e Grafana em `http://localhost:3001`:
 docker compose -f monitoramento/docker-compose.yml up --build -d
 ```
 
-## 8. Encerrar o ambiente
+## 8. CI/CD com GitHub Actions
+
+O workflow `CI/CD` executa em pull requests destinados a `main` e em pushes
+para `main`. Ele valida o Compose, executa `build` e testes dos serviços Auth,
+Products, Orders, Gateway e Notifications, e roda `npm ci`, lint e build do
+frontend.
+
+Depois de um push em `main`, se todas as validações passarem, o workflow também
+constrói e publica as imagens no GitHub Container Registry (GHCR):
+
+- `ghcr.io/jgam190/hecommerce-auth`
+- `ghcr.io/jgam190/hecommerce-products`
+- `ghcr.io/jgam190/hecommerce-orders`
+- `ghcr.io/jgam190/hecommerce-gateway`
+- `ghcr.io/jgam190/hecommerce-notifications`
+- `ghcr.io/jgam190/hecommerce-frontend`
+
+Cada imagem recebe a tag `main` e uma tag imutável `sha-<commit>`. A publicação
+usa o `GITHUB_TOKEN` do workflow com permissão de escrita em packages; pull
+requests não publicam imagens. A visibilidade e as permissões de leitura das
+imagens são controladas nas configurações de cada pacote no GitHub. Este
+workflow não faz deploy automático.
+
+## 9. Encerrar o ambiente
 
 Para parar e remover os containers sem apagar os dados persistidos nos volumes:
 
@@ -320,8 +340,8 @@ imagens ao iniciar:
 docker compose up --build -d
 ```
 
-Para apagar também os dados (produtos, pedidos, mensagens do Kafka, histórico
-do Prometheus e logs do Elasticsearch) e começar do zero:
+Para apagar também os dados (produtos, pedidos, mensagens do Kafka e histórico
+do Prometheus) e começar do zero:
 
 ```bash
 docker compose down -v
