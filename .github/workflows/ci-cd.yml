@@ -35,6 +35,7 @@ jobs:
           - auth
           - products
           - orders
+          - payments
           - gateway
           - notifications
     steps:
@@ -100,6 +101,8 @@ jobs:
             context: ./products
           - service: orders
             context: ./orders
+          - service: payments
+            context: ./payments
           - service: gateway
             context: ./gateway
           - service: notifications
