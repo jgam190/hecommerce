@@ -12,6 +12,7 @@ import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Base64;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -109,5 +110,37 @@ public class UserController {
         if (target == null) return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("erro", "Usuário não encontrado."));
         target.setRole("ADMIN");
         return ResponseEntity.ok(view(users.save(target)));
+    }
+
+    @GetMapping("/users/admin/all")
+    public ResponseEntity<?> listAllUsers(@RequestHeader(value = "Authorization", required = false) String authorization) {
+        AppUser caller = authenticated(authorization);
+        if (caller == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        if (!"ADMIN".equals(caller.getRole())) return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+
+        List<UserView> userList = users.findAll().stream()
+                .map(this::view)
+                .toList();
+
+        return ResponseEntity.ok(userList);
+    }
+
+    @DeleteMapping("/users/admin/{id}")
+    public ResponseEntity<?> deleteUser(@RequestHeader(value = "Authorization", required = false) String authorization,
+                                        @PathVariable("id") String id) {
+        AppUser caller = authenticated(authorization);
+        if (caller == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        if (!"ADMIN".equals(caller.getRole())) return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+
+        if (!users.existsById(id)) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("erro", "Usuário não encontrado."));
+        }
+
+        if (caller.getId().equals(id)) {
+            return ResponseEntity.badRequest().body(Map.of("erro", "Um administrador não pode remover a si próprio."));
+        }
+
+        users.deleteById(id);
+        return ResponseEntity.noContent().build();
     }
 }

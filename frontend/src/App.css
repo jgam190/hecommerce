@@ -75,7 +75,8 @@ a {
   height: 44px;
   background: #fff;
   border-radius: 9px;
-  overflow: hidden;
+  overflow: visible;
+  position: relative;
 }
 
 .campo-busca input {
@@ -138,6 +139,28 @@ a {
 .botao-carrinho span {
   font-size: 13px;
   color: #83dfa0;
+}
+
+.botao-notificacoes {
+  background: transparent;
+  border: none;
+  color: #d9e2dc;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  border-radius: 8px;
+  transition: all 0.2s ease;
+}
+
+.botao-notificacoes:hover {
+  color: #82dfa0;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.botao-notificacoes svg {
+  display: block;
 }
 
 .banner {
@@ -572,6 +595,172 @@ a {
   margin: 15px auto 0;
 }
 
+/* Histórico recente exibido ao focar na busca */
+
+.campo-busca.busca-aberta {
+  z-index: 30;
+}
+
+.dropdown-historico-busca {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  background: #fff;
+  color: #1d2a20;
+  border: 1px solid #dce5dd;
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
+  padding: 8px;
+  z-index: 50;
+  max-height: 320px;
+  overflow-y: auto;
+  font-size: 14px;
+}
+
+.dropdown-historico-titulo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: #536157;
+}
+
+.dropdown-historico-titulo strong {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.dropdown-historico-titulo button,
+.perfil-historico-topo button {
+  border: 0;
+  background: transparent;
+  color: #277e43;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 12px;
+  padding: 4px 6px;
+}
+
+.item-historico-busca {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: #26332a;
+  border-radius: 8px;
+  padding: 10px;
+  text-align: left;
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.item-historico-busca:hover,
+.item-historico-perfil:hover {
+  background: #f0f7f1;
+}
+
+.item-historico-busca > span:first-child,
+.historico-icone {
+  color: #748378;
+  font-size: 15px;
+}
+
+.item-historico-busca > span:nth-child(2) {
+  flex: 1;
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.historico-reutilizar {
+  color: #7d8b80;
+  font-size: 14px;
+}
+
+.ver-historico-completo {
+  width: 100%;
+  border: 0;
+  border-top: 1px solid #e6eee7;
+  margin-top: 4px;
+  padding: 8px 10px;
+  background: transparent;
+  color: #277e43;
+  font-size: 0.78rem;
+  font-weight: 500;
+  line-height: 1.2;
+  cursor: pointer;
+  text-align: center;
+}
+
+.perfil-historico {
+  border: 1px solid #e2e9e3;
+  border-radius: 12px;
+  padding: 12px;
+  margin: 18px 0;
+  text-align: left;
+}
+
+.perfil-historico-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.perfil-historico-topo h3 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.lista-historico-completo {
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.item-historico-perfil {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid #edf1ed;
+  border-radius: 6px;
+  padding: 10px 6px;
+  background: transparent;
+  text-align: left;
+  color: #243229;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.historico-termo-data {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.historico-termo-data strong {
+  font-size: 14px;
+}
+
+.historico-termo-data small {
+  color: #748078;
+  font-size: 12px;
+}
+
+.historico-vazio {
+  color: #758078;
+  font-size: 14px;
+}
+
 @media (max-width: 1000px) {
   .cabecalho {
     flex-wrap: wrap;
@@ -686,27 +875,7 @@ a {
     padding: 30px 22px;
   }
 
-
-  .botao-notificacoes {
-    background: transparent;
-    border: none;
-    color: #d9e2dc;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 8px;
-    border-radius: 8px;
-    transition: all 0.2s ease;
+  .dropdown-historico-busca {
+    max-height: 260px;
   }
-
-  .botao-notificacoes:hover {
-    color: #82dfa0;
-    background: rgba(255, 255, 255, 0.08);
-  }
-
-  .botao-notificacoes svg {
-    display: block;
-  }
-
 }

@@ -18,6 +18,7 @@ public class SecurityConfig {
                         .pathMatchers("/api/auth/**", "/auth/**").permitAll()
                         .pathMatchers("/api/orders/**", "/orders/**").permitAll()
                         .pathMatchers("/api/notifications/**", "/notifications/**").permitAll() // <- Liberado para evitar o 401
+                        .pathMatchers("/api/payments/**", "/payments/**").permitAll() // <- Liberado: era isso que causava o popup de login
                         .anyExchange().authenticated()
                 )
                 .httpBasic(Customizer.withDefaults())

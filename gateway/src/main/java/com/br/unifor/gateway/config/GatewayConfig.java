@@ -24,8 +24,6 @@ public class GatewayConfig {
                 .route(r -> r.path("/api/protected/**")
                         .filters(f -> f.stripPrefix(1))
                         .uri(authBaseUrl))
-                .route(r -> r.path("/api/payments/**")
-                        .uri("http://payments:8080"))
                 .route(r -> r.path("/api/logistics/**")
                         .uri("http://logistics:8080"))
                 .route(r -> r.path("/api/recommendation/**")
