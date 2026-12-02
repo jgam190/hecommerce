@@ -18,4 +18,12 @@ public class KafkaTopicConfig {
                 .replicas(1)
                 .build();
     }
+
+    @Bean
+    public NewTopic pagamentoProcessadoTopic() {
+        return TopicBuilder.name("pagamento-processado-topic")
+                .partitions(3)
+                .replicas(1)
+                .build();
+    }
 }

@@ -1,4 +1,4 @@
-package com.br.unifor.auth.security;
+package com.br.unifor.auth.security; // Mantenha o package original do seu projeto
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -20,39 +20,25 @@ public class SecurityConfig {
     }
 
     @Bean
-    public SecurityFilterChain securityFilterChain(
-            HttpSecurity http) throws Exception {
-
+    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
-            .csrf(AbstractHttpConfigurer::disable)
-            .authorizeHttpRequests(auth -> auth
-
-                // Monitoramento
-                .requestMatchers(
-                    HttpMethod.GET,
-                    "/actuator/health",
-                    "/actuator/info",
-                    "/actuator/metrics",
-                    "/actuator/prometheus"
-                ).permitAll()
-
-                // Cadastro e login
-                .requestMatchers(
-                    "/register",
-                    "/login",
-                    "/error"
-                ).permitAll()
-
-                // Endpoints que validam o token no controller
-                .requestMatchers(
-                    "/me",
-                    "/logout",
-                    "/permissions/admin",
-                    "/users/admin/**"
-                ).permitAll()
-
-                .anyRequest().denyAll()
-            );
+                .csrf(AbstractHttpConfigurer::disable)
+                .cors(cors -> cors.configure(http))
+                .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/actuator/health",
+                                "/actuator/info",
+                                "/actuator/metrics",
+                                "/actuator/prometheus"
+                        ).permitAll()
+                        // Libera endpoints de autenticação públicos
+                        .requestMatchers("/auth/**", "/register", "/login", "/me", "/error").permitAll()
+                        // Estas rotas validam o token de sessão dentro do próprio UserController (Bearer + role).
+                        // Sem liberar aqui, o Spring Security bloqueava com 403 antes de chegar ao controller.
+                        .requestMatchers("/logout", "/permissions/**", "/users/admin/**").permitAll()
+                        .anyRequest().denyAll()
+                );
 
         return http.build();
     }

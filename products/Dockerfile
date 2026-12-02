@@ -4,7 +4,7 @@ WORKDIR /app
 
 COPY . .
 
-RUN ./gradlew bootJar
+RUN ./gradlew --no-daemon --stacktrace --info bootJar
 
 EXPOSE 8080
 
