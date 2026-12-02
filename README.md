@@ -251,15 +251,8 @@ Products, Orders e Notifications podem ser feitos pelas APIs descritas acima.
 
 ## 7. Observabilidade
 
-O Compose principal inicia Prometheus, Grafana, Elasticsearch, Logstash e
-Kibana junto aos microsserviços. As interfaces são publicadas apenas em
-`localhost`. O Elasticsearch está sem autenticação e deve ser usado somente
-neste ambiente local.
-
-O usuário inicial do Grafana é `admin`. A senha padrão `admin` serve apenas
-para desenvolvimento; defina `GRAFANA_ADMIN_PASSWORD` no ambiente antes de
-subir o Compose para usar outra senha. O datasource Prometheus, o dashboard
-HeCommerce e as regras de alerta são provisionados automaticamente.
+O Compose principal inicia Prometheus e Grafana junto aos microsserviços. As interfaces são publicadas apenas em
+`localhost`.
 
 Confira os alvos de coleta em `http://localhost:9090/targets`. Gateway, Auth,
 Products, Orders e Notifications devem aparecer como `UP`. Os endpoints
@@ -275,10 +268,6 @@ disponibilidade, requisições, erros HTTP, latência p95, memória e CPU, além
 contadores de pedidos e notificações. As regras ficam em **Alerting > Alert
 rules**; esta configuração não envia notificações externas.
 
-Os logs dos serviços são exibidos no console do Docker e podem ser consultados
-com `docker compose logs`; Prometheus e Grafana permanecem disponíveis para
-métricas e dashboards.
-
 Para validar a indisponibilidade, pare temporariamente Products e confira a
 regra de serviço indisponível no Grafana após a janela de avaliação; depois
 restaure o serviço:
@@ -286,14 +275,6 @@ restaure o serviço:
 ```bash
 docker compose stop products
 docker compose start products
-```
-
-O módulo `monitoramento` também pode ser iniciado isoladamente, sem conflitar
-com as portas do Compose principal. Ele fica em `http://localhost:8084`, com
-Prometheus em `http://localhost:9091` e Grafana em `http://localhost:3001`:
-
-```bash
-docker compose -f monitoramento/docker-compose.yml up --build -d
 ```
 
 ## 8. CI/CD com GitHub Actions
