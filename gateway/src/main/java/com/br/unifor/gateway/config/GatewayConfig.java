@@ -6,16 +6,9 @@ import org.springframework.cloud.gateway.route.builder.RouteLocatorBuilder;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-/**
- * Configuração das rotas do API Gateway.
- * Cada serviço tem sua própria rota e filtro de path.
- */
 @Configuration
 public class GatewayConfig {
 
-    /**
-     * Define as rotas do gateway com prefixos de API.
-     */
     @Bean
     public RouteLocator apiRoutes(
             RouteLocatorBuilder builder,

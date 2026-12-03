@@ -7,9 +7,6 @@ import org.springframework.data.mongodb.core.mapping.Field;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
-/**
- * Entidade que representa um Produto do Catálogo do HeCommerce.
- */
 @Document(collection = "produtos")
 public class Produto {
 
@@ -48,7 +45,6 @@ public class Produto {
         this.dataAtualizacao = LocalDateTime.now();
     }
 
-    // Getters e Setters
     public String getId() {
         return id;
     }

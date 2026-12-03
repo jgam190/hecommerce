@@ -70,13 +70,7 @@ management:
         include: health, info, metrics, prometheus, circuitbreakers, circuitbreakerevents
   endpoint:
     health:
-      show-details: never
+      show-details: always
   health:
     circuitbreakers:
       enabled: true
-  metrics:
-    tags:
-      application: ${spring.application.name}
-    distribution:
-      percentiles-histogram:
-        "[http.server.requests]": true

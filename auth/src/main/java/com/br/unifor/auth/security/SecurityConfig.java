@@ -1,8 +1,7 @@
-package com.br.unifor.auth.security; // Mantenha o package original do seu projeto
+package com.br.unifor.auth.security;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -25,19 +24,9 @@ public class SecurityConfig {
                 .csrf(AbstractHttpConfigurer::disable)
                 .cors(cors -> cors.configure(http))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(
-                                HttpMethod.GET,
-                                "/actuator/health",
-                                "/actuator/info",
-                                "/actuator/metrics",
-                                "/actuator/prometheus"
-                        ).permitAll()
-                        // Libera endpoints de autenticação públicos
                         .requestMatchers("/auth/**", "/register", "/login", "/me", "/error").permitAll()
-                        // Estas rotas validam o token de sessão dentro do próprio UserController (Bearer + role).
-                        // Sem liberar aqui, o Spring Security bloqueava com 403 antes de chegar ao controller.
                         .requestMatchers("/logout", "/permissions/**", "/users/admin/**").permitAll()
-                        .anyRequest().denyAll()
+                        .anyRequest().authenticated()
                 );
 
         return http.build();

@@ -1,7 +1,6 @@
-
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef } from "react";
 import "./App.css";
-import { CardPayment } from "@mercadopago/sdk-react";
+import FormularioCartaoTeste from "./FormularioCartaoTeste.jsx";
 
 const API_BASE = "/api";
 const SESSION_KEY = "hecommerce_session";
@@ -13,28 +12,141 @@ function formatCurrency(value) {
     });
 }
 
-function chaveDoHistorico(sessao) {
-    return `hecommerce_search_history_${sessao?.usuario?.id || "guest"}`;
-}
+function StatusPedidoTracker({ orderId }) {
+    const [order, setOrder] = useState(null);
+    const [loading, setLoading] = useState(true);
+    const [erro, setErro] = useState("");
 
-function carregarHistoricoLocal(chave) {
-    try {
-        const salvo = JSON.parse(localStorage.getItem(chave) || "[]");
-        return Array.isArray(salvo) ? salvo : [];
-    } catch {
-        return [];
-    }
+    const buscarStatus = async () => {
+        try {
+            const res = await fetch(`${API_BASE}/orders/${orderId}`);
+            if (!res.ok) throw new Error("Falha ao buscar status do pedido.");
+            const data = await res.json();
+            setOrder(data);
+            setErro("");
+        } catch (err) {
+            setErro(err.message);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        if (!orderId) return;
+        buscarStatus();
+        const interval = setInterval(buscarStatus, 5000);
+        return () => clearInterval(interval);
+    }, [orderId]);
+
+    const etapas = [
+        { chaves: ["PENDING", "PENDENTE"], rotulo: "Pendente" },
+        { chaves: ["PAID", "PAGO"], rotulo: "Pago" },
+        { chaves: ["PROCESSING", "EM_SEPARACAO", "EM_PROCESSAMENTO"], rotulo: "Em Separação" },
+        { chaves: ["SHIPPED", "ENVIADO"], rotulo: "Enviado" },
+        { chaves: ["DELIVERED", "ENTREGUE"], rotulo: "Entregue" },
+    ];
+
+    const obterEstagioEtapa = (chavesEtapa) => {
+        if (!order || !order.status) return "futura";
+
+        const statusAtual = String(order.status).toUpperCase();
+
+        if (statusAtual === "CANCELLED" || statusAtual === "CANCELADO" || statusAtual === "REJECTED" || statusAtual === "RECUSADO") {
+            return "cancelado";
+        }
+
+        const sequenciaEtapas = [
+            ["PENDING", "PENDENTE"],
+            ["PAID", "PAGO"],
+            ["PROCESSING", "EM_SEPARACAO", "EM_PROCESSAMENTO"],
+            ["SHIPPED", "ENVIADO"],
+            ["DELIVERED", "ENTREGUE"]
+        ];
+
+        const indexAtual = sequenciaEtapas.findIndex(grupo => grupo.includes(statusAtual));
+        const indexEtapa = sequenciaEtapas.findIndex(grupo => grupo.some(c => chavesEtapa.includes(c)));
+
+        if (indexAtual === -1) return "futura";
+        if (indexEtapa < indexAtual) return "concluida";
+        if (indexEtapa === indexAtual) return "atual";
+        return "futura";
+    };
+
+    return (
+        <div style={{
+            backgroundColor: "#1e293b",
+            color: "#fff",
+            borderRadius: "8px",
+            padding: "16px",
+            marginTop: "16px",
+            border: "1px solid #334155"
+        }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
+                <strong>Acompanhamento do Pedido #{orderId}</strong>
+                <button
+                    onClick={buscarStatus}
+                    style={{ background: "none", border: "none", color: "#3b82f6", cursor: "pointer", fontSize: "12px" }}
+                >
+                    ↻ Atualizar agora
+                </button>
+            </div>
+
+            {loading && <p style={{ fontSize: "14px", opacity: 0.8 }}>Carregando status...</p>}
+            {erro && <p style={{ color: "#ef4444", fontSize: "14px" }}>{erro}</p>}
+
+            {order && (
+                <div>
+                    {String(order.status).toUpperCase() === "CANCELLED" || String(order.status).toUpperCase() === "CANCELADO" ? (
+                        <p style={{ color: "#ef4444", fontWeight: "bold", margin: "8px 0" }}>
+                            ✖ Pedido Cancelado / Pagamento Recusado
+                        </p>
+                    ) : (
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", margin: "16px 0", gap: "8px" }}>
+                            {etapas.map((step, idx) => {
+                                const estagio = obterEstagioEtapa(step.chaves);
+                                let cor = "#64748b";
+                                if (estagio === "concluida") cor = "#22c55e";
+                                if (estagio === "atual") cor = "#3b82f6";
+
+                                return (
+                                    <div key={idx} style={{ textAlign: "center", flex: 1 }}>
+                                        <div style={{
+                                            width: "14px",
+                                            height: "14px",
+                                            borderRadius: "50%",
+                                            backgroundColor: cor,
+                                            margin: "0 auto 6px auto",
+                                            boxShadow: estagio === "atual" ? "0 0 8px #3b82f6" : "none"
+                                        }} />
+                                        <span style={{ fontSize: "11px", color: estagio === "atual" ? "#60a5fa" : "#94a3b8", fontWeight: estagio === "atual" ? "bold" : "normal" }}>
+                                            {step.rotulo}
+                                        </span>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    )}
+                    <small style={{ fontSize: "10px", color: "#94a3b8", display: "block", textAlign: "right" }}>
+                        Status atual: <strong>{order.status}</strong> (Atualização a cada 5s)
+                    </small>
+                </div>
+            )}
+        </div>
+    );
 }
 
 function App() {
     const [busca, setBusca] = useState("");
     const [buscaAberta, setBuscaAberta] = useState(false);
-    const [historicoBusca, setHistoricoBusca] = useState(() => carregarHistoricoLocal(chaveDoHistorico(null)));
+    const [historicoBusca, setHistoricoBusca] = useState([]);
     const [historicoCarregando, setHistoricoCarregando] = useState(false);
     const [tela, setTela] = useState("");
     const [carrinho, setCarrinho] = useState([]);
     const [produtos, setProdutos] = useState([]);
     const [notificacoes, setNotificacoes] = useState([]);
+    const [meusPedidos, setMeusPedidos] = useState([]);
+    const [pedidosCarregando, setPedidosCarregando] = useState(false);
+    const [pedidoSelecionadoTracker, setPedidoSelecionadoTracker] = useState(null);
     const [carregando, setCarregando] = useState(true);
     const [erro, setErro] = useState("");
     const [sessao, setSessao] = useState(null);
@@ -44,31 +156,21 @@ function App() {
 
     const buscaRef = useRef(null);
 
-    // Fecha a pesquisa quando o usuário clica fora dela
     useEffect(() => {
         function fecharBuscaAoClicarFora(evento) {
-            if (
-                buscaRef.current &&
-                !buscaRef.current.contains(evento.target)
-            ) {
+            if (buscaRef.current && !buscaRef.current.contains(evento.target)) {
                 setBuscaAberta(false);
             }
         }
-
         document.addEventListener("mousedown", fecharBuscaAoClicarFora);
-
-        return () => {
-            document.removeEventListener("mousedown", fecharBuscaAoClicarFora);
-        };
+        return () => document.removeEventListener("mousedown", fecharBuscaAoClicarFora);
     }, []);
 
-    // Estados do pagamento
     const [pedidoParaPagar, setPedidoParaPagar] = useState(null);
     const [resultadoPagamento, setResultadoPagamento] = useState("");
     const [erroPagamento, setErroPagamento] = useState("");
     const [pagamentoEnviando, setPagamentoEnviando] = useState(false);
 
-    // Estados para o painel de administração
     const [produtoEditando, setProdutoEditando] = useState(null);
     const [adminMensagem, setAdminMensagem] = useState("");
     const [adminErro, setAdminErro] = useState("");
@@ -77,46 +179,57 @@ function App() {
     const [usuariosAdminErro, setUsuariosAdminErro] = useState("");
     const [usuariosAdminMsg, setUsuariosAdminMsg] = useState("");
 
-    const chaveHistoricoLocal = chaveDoHistorico(sessao);
-
-    const carregarHistoricoBusca = useCallback(async (sessaoAtual) => {
-        const token = sessaoAtual?.token;
-        const chave = chaveDoHistorico(sessaoAtual);
-        if (token && sessionStorage.getItem(SESSION_KEY) !== token) return;
-
-        const local = carregarHistoricoLocal(chave);
-        setHistoricoBusca(local);
-
-        setHistoricoCarregando(Boolean(token));
-        if (!token) return;
-
+    async function carregarNotificacoes() {
+        if (!sessao?.token) return;
         try {
-            const resposta = await fetch(`${API_BASE}/products/history`, {
-                headers: { Authorization: `Bearer ${token}` },
+            const resposta = await fetch(`${API_BASE}/notifications`, {
+                headers: { Authorization: `Bearer ${sessao.token}` },
             });
-
             if (resposta.ok) {
                 const dados = await resposta.json();
-                if (sessionStorage.getItem(SESSION_KEY) !== token) return;
-                setHistoricoBusca(dados);
-                localStorage.setItem(chave, JSON.stringify(dados));
+                setNotificacoes(dados);
             }
         } catch {
-            // Se o backend estiver indisponível, mantém o histórico local como fallback.
-        } finally {
-            if (sessionStorage.getItem(SESSION_KEY) === token) setHistoricoCarregando(false);
+            // Falha silenciosa de polling
         }
-    }, []);
+    }
 
-    const atualizarSessao = useCallback((novaSessao) => {
-        setSessao(novaSessao);
-        carregarHistoricoBusca(novaSessao);
-    }, [carregarHistoricoBusca]);
+    useEffect(() => {
+        if (sessao?.token) {
+            carregarNotificacoes();
+            const interval = setInterval(carregarNotificacoes, 5000);
+            return () => clearInterval(interval);
+        }
+    }, [sessao]);
 
-    // Recuperação da sessão
+    async function carregarMeusPedidos() {
+        if (!sessao?.token || !sessao?.usuario?.id) return;
+        setPedidosCarregando(true);
+        try {
+            const resposta = await fetch(`${API_BASE}/orders/user/${sessao.usuario.id}`, {
+                headers: { Authorization: `Bearer ${sessao.token}` },
+            });
+            if (resposta.ok) {
+                const dados = await resposta.json();
+                setMeusPedidos(dados);
+            } else {
+                const resGeral = await fetch(`${API_BASE}/orders`, {
+                    headers: { Authorization: `Bearer ${sessao.token}` },
+                });
+                if (resGeral.ok) {
+                    const todos = await resGeral.json();
+                    setMeusPedidos(todos.filter(p => p.userId === sessao.usuario.id || p.clienteId === sessao.usuario.id));
+                }
+            }
+        } catch {
+            setMeusPedidos([]);
+        } finally {
+            setPedidosCarregando(false);
+        }
+    }
+
     useEffect(() => {
         const token = sessionStorage.getItem(SESSION_KEY);
-
         if (!token) return;
 
         fetch(`${API_BASE}/auth/me`, {
@@ -124,18 +237,53 @@ function App() {
         })
             .then(async (res) => {
                 if (!res.ok) throw new Error("Sessão expirada");
-
-                atualizarSessao({
+                setSessao({
                     token,
                     usuario: await res.json(),
                 });
             })
             .catch(() => sessionStorage.removeItem(SESSION_KEY));
-    }, [atualizarSessao]);
+    }, []);
+
+    const chaveHistoricoLocal = sessao?.usuario?.id
+        ? `hecommerce_search_history_${sessao.usuario.id}`
+        : "hecommerce_search_history_guest";
+
+    function carregarHistoricoLocal() {
+        try {
+            const salvo = JSON.parse(localStorage.getItem(chaveHistoricoLocal) || "[]");
+            return Array.isArray(salvo) ? salvo : [];
+        } catch {
+            return [];
+        }
+    }
+
+    async function carregarHistoricoBusca() {
+        const local = carregarHistoricoLocal();
+        setHistoricoBusca(local);
+
+        if (!sessao?.token) return;
+        setHistoricoCarregando(true);
+
+        try {
+            const resposta = await fetch(`${API_BASE}/products/history`, {
+                headers: { Authorization: `Bearer ${sessao.token}` },
+            });
+
+            if (resposta.ok) {
+                const dados = await resposta.json();
+                setHistoricoBusca(dados);
+                localStorage.setItem(chaveHistoricoLocal, JSON.stringify(dados));
+            }
+        } catch {
+            // Mantém backup local
+        } finally {
+            setHistoricoCarregando(false);
+        }
+    }
 
     async function registrarPesquisa(termo) {
         const texto = (termo || busca).trim();
-
         if (!texto) return;
 
         const registroLocal = {
@@ -143,12 +291,11 @@ function App() {
             searchedAt: new Date().toISOString(),
         };
 
-        const atual = carregarHistoricoLocal(chaveHistoricoLocal).filter(
+        const atual = carregarHistoricoLocal().filter(
             (item) => item.term?.toLowerCase() !== texto.toLowerCase()
         );
 
         const atualizado = [registroLocal, ...atual].slice(0, 30);
-
         localStorage.setItem(chaveHistoricoLocal, JSON.stringify(atualizado));
         setHistoricoBusca(atualizado);
         setBusca(texto);
@@ -158,13 +305,12 @@ function App() {
             const respostaProdutos = await fetch(
                 `${API_BASE}/products/search?nome=${encodeURIComponent(texto)}`
             );
-
             if (respostaProdutos.ok) {
                 const encontrados = await respostaProdutos.json();
                 setProdutos(encontrados);
             }
         } catch {
-            // Mantém a lista local filtrada se a pesquisa no serviço falhar.
+            // Preserva estado
         }
 
         if (sessao?.token) {
@@ -177,10 +323,9 @@ function App() {
                     },
                     body: JSON.stringify({ term: texto }),
                 });
-
-                carregarHistoricoBusca(sessao);
+                carregarHistoricoBusca();
             } catch {
-                // Histórico local continua disponível caso Redis/backend falhe.
+                // Preserva estado
             }
         }
     }
@@ -196,7 +341,7 @@ function App() {
                     headers: { Authorization: `Bearer ${sessao.token}` },
                 });
             } catch {
-                // A limpeza local já foi feita.
+                // Limpeza local concluída
             }
         }
     }
@@ -208,18 +353,17 @@ function App() {
         registrarPesquisa(termo);
     }
 
-    // Busca de produtos (reutilizável)
+    useEffect(() => {
+        carregarHistoricoBusca();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [sessao?.usuario?.id]);
+
     async function carregarProdutos() {
         setCarregando(true);
         setErro("");
-
         try {
             const resposta = await fetch(`${API_BASE}/products`);
-
-            if (!resposta.ok) {
-                throw new Error("Erro ao carregar produtos");
-            }
-
+            if (!resposta.ok) throw new Error("Erro ao carregar produtos");
             const dados = await resposta.json();
             setProdutos(dados);
         } catch (err) {
@@ -230,20 +374,13 @@ function App() {
         }
     }
 
-    // Carregamento inicial dos produtos
     useEffect(() => {
         let ativo = true;
-
         async function buscarProdutos() {
             try {
                 const resposta = await fetch(`${API_BASE}/products`);
-
-                if (!resposta.ok) {
-                    throw new Error("Erro ao carregar produtos");
-                }
-
+                if (!resposta.ok) throw new Error("Erro ao carregar produtos");
                 const dados = await resposta.json();
-
                 if (ativo) {
                     setProdutos(dados);
                     setErro("");
@@ -254,17 +391,11 @@ function App() {
                     setProdutos([]);
                 }
             } finally {
-                if (ativo) {
-                    setCarregando(false);
-                }
+                if (ativo) setCarregando(false);
             }
         }
-
         buscarProdutos();
-
-        return () => {
-            ativo = false;
-        };
+        return () => { ativo = false; };
     }, []);
 
     const produtosFiltrados = produtos.filter((produto) =>
@@ -273,13 +404,11 @@ function App() {
 
     const itensAgrupados = carrinho.reduce((itens, produto) => {
         const itemExistente = itens.find((item) => item.id === produto.id);
-
         if (itemExistente) {
             itemExistente.quantidade += 1;
         } else {
             itens.push({ ...produto, quantidade: 1 });
         }
-
         return itens;
     }, []);
 
@@ -297,6 +426,7 @@ function App() {
     function marcarComoLida(id) {
         fetch(`${API_BASE}/notifications/${id}/read`, {
             method: "PATCH",
+            headers: { Authorization: `Bearer ${sessao?.token}` }
         })
             .then(() => {
                 setNotificacoes((atuais) =>
@@ -306,10 +436,8 @@ function App() {
             .catch(() => {});
     }
 
-    // Login e cadastro
     async function enviarFormulario(evento) {
         evento.preventDefault();
-
         setAuthErro("");
         setAuthCarregando(true);
 
@@ -333,28 +461,19 @@ function App() {
             );
 
             const textoResposta = await resposta.text();
-
             let dados = {};
-
             if (textoResposta) {
-                try {
-                    dados = JSON.parse(textoResposta);
-                } catch {
-                    dados = { erro: textoResposta };
-                }
+                try { dados = JSON.parse(textoResposta); }
+                catch { dados = { erro: textoResposta }; }
             }
 
             if (!resposta.ok) {
-                throw new Error(
-                    dados.erro ||
-                    dados.mensagem ||
-                    "Não foi possível realizar a operação."
-                );
+                throw new Error(dados.erro || dados.mensagem || "Não foi possível realizar a operação.");
             }
 
             if (dados.token) {
                 sessionStorage.setItem(SESSION_KEY, dados.token);
-                atualizarSessao(dados);
+                setSessao(dados);
                 setTela("");
             } else if (cadastro) {
                 setTela("login");
@@ -366,11 +485,9 @@ function App() {
         }
     }
 
-    // Logout
     async function sair() {
         const token = sessao?.token;
-
-        atualizarSessao(null);
+        setSessao(null);
         sessionStorage.removeItem(SESSION_KEY);
         setTela("");
 
@@ -378,17 +495,14 @@ function App() {
             try {
                 await fetch(`${API_BASE}/auth/logout`, {
                     method: "POST",
-                    headers: {
-                        Authorization: `Bearer ${token}`,
-                    },
+                    headers: { Authorization: `Bearer ${token}` },
                 });
             } catch {
-                // O token já foi descartado no navegador.
+                // Token revogado localmente
             }
         }
     }
 
-    // Criação do pedido
     async function finalizarCompra() {
         if (!sessao || !sessao.token) {
             alert("Você precisa estar logado para finalizar a compra.");
@@ -423,23 +537,14 @@ function App() {
 
             if (!resposta.ok) {
                 const erroDados = await resposta.json().catch(() => ({}));
-
-                throw new Error(
-                    erroDados.erro ||
-                    erroDados.mensagem ||
-                    "Falha ao processar o pedido."
-                );
+                throw new Error(erroDados.erro || erroDados.mensagem || "Falha ao processar o pedido.");
             }
 
             const pedidoCriado = await resposta.json();
-
             if (!pedidoCriado.id || pedidoCriado.total == null) {
-                throw new Error(
-                    "O pedido foi criado, mas a resposta não contém o ID ou o valor total esperado."
-                );
+                throw new Error("Resposta inválida do servidor de pedidos.");
             }
 
-            // Mantém o carrinho até a confirmação do pagamento.
             setPedidoParaPagar(pedidoCriado);
             setResultadoPagamento("");
             setErroPagamento("");
@@ -451,14 +556,15 @@ function App() {
         }
     }
 
-    // Envio dos dados do cartão ao backend
-    async function enviarPagamento(formData) {
+    async function enviarPagamento(dadosCartao) {
         if (!pedidoParaPagar?.id) {
-            throw new Error("Não foi possível identificar o pedido.");
+            setErroPagamento("Não foi possível identificar o pedido.");
+            return;
         }
 
         if (!sessao?.token) {
-            throw new Error("Sua sessão expirou. Entre novamente para continuar.");
+            setErroPagamento("Sua sessão expirou. Entre novamente.");
+            return;
         }
 
         setErroPagamento("");
@@ -474,58 +580,33 @@ function App() {
                         "Content-Type": "application/json",
                         Authorization: `Bearer ${sessao.token}`,
                     },
-                    body: JSON.stringify({
-                        token: formData.token,
-                        paymentMethodId: formData.payment_method_id,
-                        installments: formData.installments,
-                        payerEmail: formData.payer?.email,
-                        identificationType: formData.payer?.identification?.type,
-                        identificationNumber: formData.payer?.identification?.number,
-                    }),
+                    body: JSON.stringify(dadosCartao),
                 }
             );
 
             const textoResposta = await resposta.text();
-
             let dados = {};
-
             if (textoResposta) {
-                try {
-                    dados = JSON.parse(textoResposta);
-                } catch {
-                    dados = { mensagem: textoResposta };
-                }
+                try { dados = JSON.parse(textoResposta); }
+                catch { dados = { mensagem: textoResposta }; }
             }
 
             if (!resposta.ok) {
-                throw new Error(
-                    dados.message ||
-                    dados.mensagem ||
-                    dados.error ||
-                    "Não foi possível processar o pagamento."
-                );
+                throw new Error(dados.message || dados.mensagem || dados.error || "Erro ao processar pagamento.");
             }
 
-            const statusPagamento = String(
-                dados.status || dados.statusPagamento || ""
-            ).toLowerCase();
+            const statusPagamento = String(dados.status || dados.statusPagamento || "").toLowerCase();
 
             if (statusPagamento === "approved" || statusPagamento === "aprovado") {
                 setResultadoPagamento("approved");
                 setCarrinho([]);
-            } else if (
-                statusPagamento === "rejected" ||
-                statusPagamento === "recusado"
-            ) {
+            } else if (statusPagamento === "rejected" || statusPagamento === "recusado") {
                 setResultadoPagamento("rejected");
             } else {
                 setResultadoPagamento("pending");
             }
-
-            return dados;
         } catch (err) {
             setErroPagamento(err.message);
-            throw err;
         } finally {
             setPagamentoEnviando(false);
         }
@@ -538,16 +619,13 @@ function App() {
         setErroPagamento("");
     }
 
-    // Operações do Painel Administrativo de Produtos
     async function salvarProdutoAdmin(evento) {
         evento.preventDefault();
-
         setAdminErro("");
         setAdminMensagem("");
         setAdminCarregando(true);
 
         const formulario = new FormData(evento.currentTarget);
-
         const body = {
             nome: formulario.get("nome"),
             descricao: formulario.get("descricao"),
@@ -559,11 +637,7 @@ function App() {
         };
 
         const editando = Boolean(produtoEditando);
-
-        const url = editando
-            ? `${API_BASE}/products/${produtoEditando.id}`
-            : `${API_BASE}/products`;
-
+        const url = editando ? `${API_BASE}/products/${produtoEditando.id}` : `${API_BASE}/products`;
         const method = editando ? "PUT" : "POST";
 
         try {
@@ -576,18 +650,8 @@ function App() {
                 body: JSON.stringify(body),
             });
 
-            if (!resposta.ok) {
-                throw new Error(
-                    "Não foi possível salvar o produto. Verifique suas permissões."
-                );
-            }
-
-            setAdminMensagem(
-                editando
-                    ? "Produto atualizado com sucesso!"
-                    : "Produto cadastrado com sucesso!"
-            );
-
+            if (!resposta.ok) throw new Error("Não foi possível salvar o produto.");
+            setAdminMensagem(editando ? "Produto atualizado!" : "Produto cadastrado!");
             setProdutoEditando(null);
             carregarProdutos();
         } catch (err) {
@@ -600,50 +664,30 @@ function App() {
     async function alternarStatusProduto(produto) {
         setAdminErro("");
         setAdminMensagem("");
-
         const desativando = produto.ativo;
-
-        const url = desativando
-            ? `${API_BASE}/products/${produto.id}`
-            : `${API_BASE}/products/${produto.id}/restore`;
-
+        const url = desativando ? `${API_BASE}/products/${produto.id}` : `${API_BASE}/products/${produto.id}/restore`;
         const method = desativando ? "DELETE" : "PUT";
 
         try {
             const resposta = await fetch(url, {
                 method,
-                headers: {
-                    Authorization: `Bearer ${sessao?.token}`,
-                },
+                headers: { Authorization: `Bearer ${sessao?.token}` },
             });
-
-            if (!resposta.ok) {
-                throw new Error("Falha ao alterar o status do produto.");
-            }
-
-            setAdminMensagem(
-                desativando ? "Produto desativado!" : "Produto restaurado!"
-            );
-
+            if (!resposta.ok) throw new Error("Falha ao alterar status.");
+            setAdminMensagem(desativando ? "Produto desativado!" : "Produto restaurado!");
             carregarProdutos();
         } catch (err) {
             setAdminErro(err.message);
         }
     }
 
-    // Gestão de administradores
     async function carregarUsuariosAdmin() {
         setUsuariosAdminErro("");
-
         try {
             const resposta = await fetch(`${API_BASE}/auth/users/admin/all`, {
                 headers: { Authorization: `Bearer ${sessao?.token}` },
             });
-
-            if (!resposta.ok) {
-                throw new Error("Não foi possível carregar a lista de usuários.");
-            }
-
+            if (!resposta.ok) throw new Error("Não foi possível carregar os usuários.");
             setUsuariosAdmin(await resposta.json());
         } catch (err) {
             setUsuariosAdminErro(err.message);
@@ -652,10 +696,8 @@ function App() {
 
     async function promoverUsuario(email) {
         if (!window.confirm(`Tornar ${email} administrador?`)) return;
-
         setUsuariosAdminErro("");
         setUsuariosAdminMsg("");
-
         try {
             const resposta = await fetch(`${API_BASE}/auth/users/admin/promote`, {
                 method: "POST",
@@ -665,17 +707,20 @@ function App() {
                 },
                 body: JSON.stringify({ email }),
             });
-
-            if (!resposta.ok) {
-                throw new Error("Não foi possível promover o usuário.");
-            }
-
+            if (!resposta.ok) throw new Error("Não foi possível promover o usuário.");
             setUsuariosAdminMsg(`${email} agora é administrador.`);
             carregarUsuariosAdmin();
         } catch (err) {
             setUsuariosAdminErro(err.message);
         }
     }
+
+    useEffect(() => {
+        if (tela === "admin" && sessao?.usuario.role === "ADMIN") {
+            carregarUsuariosAdmin();
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [tela, sessao]);
 
     return (
         <div className="site">
@@ -704,10 +749,7 @@ function App() {
                         }}
                     />
 
-                    <button
-                        aria-label="Buscar"
-                        onClick={() => registrarPesquisa(busca)}
-                    >
+                    <button aria-label="Buscar" onClick={() => registrarPesquisa(busca)}>
                         ⌕
                     </button>
 
@@ -740,7 +782,7 @@ function App() {
                                     onClick={() => {
                                         setBuscaAberta(false);
                                         setTela("perfil");
-                                        carregarHistoricoBusca(sessao);
+                                        carregarHistoricoBusca();
                                     }}
                                 >
                                     Ver histórico completo
@@ -757,11 +799,21 @@ function App() {
                                 className="botao-entrar"
                                 onClick={() => {
                                     setTela("perfil");
-                                    carregarHistoricoBusca(sessao);
+                                    carregarHistoricoBusca();
                                 }}
                             >
                                 {sessao.usuario.nome}{" "}
                                 {sessao.usuario.role === "ADMIN" ? "★" : ""}
+                            </button>
+
+                            <button
+                                className="botao-conta"
+                                onClick={() => {
+                                    setTela("pedidos");
+                                    carregarMeusPedidos();
+                                }}
+                            >
+                                Meus Pedidos
                             </button>
 
                             {sessao.usuario.role === "ADMIN" && (
@@ -771,7 +823,6 @@ function App() {
                                         setAdminErro("");
                                         setAdminMensagem("");
                                         setTela("admin");
-                                        carregarUsuariosAdmin();
                                     }}
                                 >
                                     Administração
@@ -844,8 +895,8 @@ function App() {
                                     lineHeight: 1,
                                 }}
                             >
-                {notificacoesNaoLidas}
-              </span>
+                                {notificacoesNaoLidas}
+                            </span>
                         )}
                     </button>
 
@@ -914,8 +965,8 @@ function App() {
                         </div>
 
                         <span className="contador">
-              {produtosFiltrados.length} produtos
-            </span>
+                            {produtosFiltrados.length} produtos
+                        </span>
                     </div>
 
                     {carregando ? (
@@ -931,14 +982,14 @@ function App() {
                                     <div className="produto-imagem">
                                         <span className="produto-etiqueta">Destaque</span>
                                         <span className="produto-emoji">
-                      {produto.emoji || "📦"}
-                    </span>
+                                            {produto.emoji || "📦"}
+                                        </span>
                                     </div>
 
                                     <div className="produto-info">
-                    <span className="produto-categoria">
-                      {produto.categoria || "Geral"}
-                    </span>
+                                        <span className="produto-categoria">
+                                            {produto.categoria || "Geral"}
+                                        </span>
 
                                         <h3>{produto.nome}</h3>
 
@@ -999,15 +1050,11 @@ function App() {
                                 if (tela !== "pagamento" && !pagamentoEnviando) {
                                     setTela("");
                                     setProdutoEditando(null);
+                                    setPedidoSelecionadoTracker(null);
                                 }
                             }}
                             aria-label="Fechar"
                             disabled={tela === "pagamento" || pagamentoEnviando}
-                            title={
-                                tela === "pagamento"
-                                    ? "Finalize ou aguarde o resultado do pagamento"
-                                    : "Fechar"
-                            }
                         >
                             ×
                         </button>
@@ -1123,6 +1170,66 @@ function App() {
                             </>
                         )}
 
+                        {tela === "pedidos" && (
+                            <>
+                                <span className="subtitulo">HISTÓRICO</span>
+                                <h2>Meus Pedidos</h2>
+
+                                {pedidosCarregando ? (
+                                    <p>Carregando histórico de pedidos...</p>
+                                ) : meusPedidos.length === 0 ? (
+                                    <p>Você ainda não realizou nenhum pedido.</p>
+                                ) : (
+                                    <div className="itens-carrinho" style={{ maxHeight: "400px", overflowY: "auto" }}>
+                                        {meusPedidos.map((p) => (
+                                            <div
+                                                key={p.id}
+                                                style={{
+                                                    backgroundColor: "#0f172a",
+                                                    padding: "12px",
+                                                    borderRadius: "8px",
+                                                    marginBottom: "12px",
+                                                    border: "1px solid #334155"
+                                                }}
+                                            >
+                                                <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "6px" }}>
+                                                    <strong>Pedido #{p.id}</strong>
+                                                    <span style={{ fontSize: "0.85em", color: "#60a5fa" }}>
+                                                        {formatCurrency(p.total || 0)}
+                                                    </span>
+                                                </div>
+
+                                                <p style={{ fontSize: "12px", margin: "4px 0", color: "#94a3b8" }}>
+                                                    Status: <strong style={{ color: "#fff" }}>{p.status}</strong>
+                                                </p>
+
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setPedidoSelecionadoTracker(pedidoSelecionadoTracker === p.id ? null : p.id)}
+                                                    style={{
+                                                        marginTop: "8px",
+                                                        padding: "6px 12px",
+                                                        fontSize: "12px",
+                                                        backgroundColor: "#3b82f6",
+                                                        color: "#fff",
+                                                        border: "none",
+                                                        borderRadius: "4px",
+                                                        cursor: "pointer"
+                                                    }}
+                                                >
+                                                    {pedidoSelecionadoTracker === p.id ? "Ocultar Rastreio" : "Acompanhar Status"}
+                                                </button>
+
+                                                {pedidoSelecionadoTracker === p.id && (
+                                                    <StatusPedidoTracker orderId={p.id} />
+                                                )}
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                            </>
+                        )}
+
                         {tela === "perfil" && sessao && (
                             <>
                                 <span className="subtitulo">MINHA CONTA</span>
@@ -1132,9 +1239,7 @@ function App() {
                                 <p>
                                     Perfil:{" "}
                                     <strong>
-                                        {sessao.usuario.role === "ADMIN"
-                                            ? "Administrador"
-                                            : "Cliente"}
+                                        {sessao.usuario.role === "ADMIN" ? "Administrador" : "Cliente"}
                                     </strong>
                                 </p>
 
@@ -1159,23 +1264,17 @@ function App() {
                                                     type="button"
                                                     className="item-historico-perfil"
                                                     key={`${item.term}-${index}`}
-                                                    onClick={() =>
-                                                        selecionarPesquisaHistorica(item.term)
-                                                    }
+                                                    onClick={() => selecionarPesquisaHistorica(item.term)}
                                                 >
                                                     <span className="historico-icone">↺</span>
-
                                                     <span className="historico-termo-data">
-                            <strong>{item.term}</strong>
-                            <small>
-                              {item.searchedAt
-                                  ? new Date(item.searchedAt).toLocaleString(
-                                      "pt-BR"
-                                  )
-                                  : "Pesquisa recente"}
-                            </small>
-                          </span>
-
+                                                        <strong>{item.term}</strong>
+                                                        <small>
+                                                            {item.searchedAt
+                                                                ? new Date(item.searchedAt).toLocaleString("pt-BR")
+                                                                : "Pesquisa recente"}
+                                                        </small>
+                                                    </span>
                                                     <span>↖</span>
                                                 </button>
                                             ))}
@@ -1197,10 +1296,7 @@ function App() {
                                     {produtoEditando ? "Editar Produto" : "Cadastrar Produto"}
                                 </h2>
 
-                                <form
-                                    onSubmit={salvarProdutoAdmin}
-                                    style={{ marginBottom: "20px" }}
-                                >
+                                <form onSubmit={salvarProdutoAdmin} style={{ marginBottom: "20px" }}>
                                     <label htmlFor="prod-nome">Nome</label>
                                     <input
                                         id="prod-nome"
@@ -1266,41 +1362,16 @@ function App() {
                                         </div>
                                     </div>
 
-                                    {adminErro && (
-                                        <p className="erro-produtos" role="alert">
-                                            {adminErro}
-                                        </p>
-                                    )}
-
+                                    {adminErro && <p className="erro-produtos" role="alert">{adminErro}</p>}
                                     {adminMensagem && (
-                                        <p
-                                            style={{
-                                                color: "#22c55e",
-                                                fontWeight: "bold",
-                                                margin: "8px 0",
-                                            }}
-                                        >
+                                        <p style={{ color: "#22c55e", fontWeight: "bold", margin: "8px 0" }}>
                                             {adminMensagem}
                                         </p>
                                     )}
 
-                                    <div
-                                        style={{
-                                            display: "flex",
-                                            gap: "8px",
-                                            marginTop: "12px",
-                                        }}
-                                    >
-                                        <button
-                                            className="botao-adicionar"
-                                            type="submit"
-                                            disabled={adminCarregando}
-                                        >
-                                            {adminCarregando
-                                                ? "Salvando..."
-                                                : produtoEditando
-                                                    ? "Atualizar"
-                                                    : "Salvar"}
+                                    <div style={{ display: "flex", gap: "8px", marginTop: "12px" }}>
+                                        <button className="botao-adicionar" type="submit" disabled={adminCarregando}>
+                                            {adminCarregando ? "Salvando..." : produtoEditando ? "Atualizar" : "Salvar"}
                                         </button>
 
                                         {produtoEditando && (
@@ -1316,47 +1387,24 @@ function App() {
                                 </form>
 
                                 <h3>Catálogo Atual</h3>
-
-                                <div
-                                    className="itens-carrinho"
-                                    style={{ maxHeight: "250px", overflowY: "auto" }}
-                                >
+                                <div className="itens-carrinho" style={{ maxHeight: "250px", overflowY: "auto" }}>
                                     {produtos.map((p) => (
                                         <div
                                             key={p.id}
                                             className="item-carrinho"
-                                            style={{
-                                                display: "flex",
-                                                justifyContent: "space-between",
-                                                alignItems: "center",
-                                            }}
+                                            style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}
                                         >
                                             <div>
-                                                <strong>
-                                                    {p.emoji || "📦"} {p.nome}
-                                                </strong>
-
-                                                <span
-                                                    style={{
-                                                        marginLeft: "8px",
-                                                        fontSize: "0.85em",
-                                                        opacity: 0.8,
-                                                    }}
-                                                >
-                          {formatCurrency(p.preco)} (
-                                                    {p.ativo !== false ? "Ativo" : "Inativo"})
-                        </span>
+                                                <strong>{p.emoji || "📦"} {p.nome}</strong>
+                                                <span style={{ marginLeft: "8px", fontSize: "0.85em", opacity: 0.8 }}>
+                                                    {formatCurrency(p.preco)} ({p.ativo !== false ? "Ativo" : "Inativo"})
+                                                </span>
                                             </div>
 
                                             <div style={{ display: "flex", gap: "6px" }}>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setProdutoEditando(p)}
-                                                    style={{ padding: "4px 8px", fontSize: "12px" }}
-                                                >
+                                                <button type="button" onClick={() => setProdutoEditando(p)} style={{ padding: "4px 8px", fontSize: "12px" }}>
                                                     ✏️ Edit
                                                 </button>
-
                                                 <button
                                                     type="button"
                                                     className="limpar-carrinho"
@@ -1371,66 +1419,25 @@ function App() {
                                 </div>
 
                                 <h3 style={{ marginTop: "24px" }}>Administradores</h3>
+                                {usuariosAdminErro && <p className="erro-produtos" role="alert">{usuariosAdminErro}</p>}
+                                {usuariosAdminMsg && <p style={{ color: "#22c55e", fontWeight: "bold", margin: "8px 0" }}>{usuariosAdminMsg}</p>}
 
-                                <p style={{ fontSize: "0.9em", opacity: 0.8 }}>
-                                    Somente administradores podem promover outros usuários. A
-                                    pessoa promovida precisa sair e entrar de novo para ver o
-                                    painel.
-                                </p>
-
-                                {usuariosAdminErro && (
-                                    <p className="erro-produtos" role="alert">
-                                        {usuariosAdminErro}
-                                    </p>
-                                )}
-
-                                {usuariosAdminMsg && (
-                                    <p
-                                        style={{
-                                            color: "#22c55e",
-                                            fontWeight: "bold",
-                                            margin: "8px 0",
-                                        }}
-                                    >
-                                        {usuariosAdminMsg}
-                                    </p>
-                                )}
-
-                                <div
-                                    className="itens-carrinho"
-                                    style={{ maxHeight: "220px", overflowY: "auto" }}
-                                >
+                                <div className="itens-carrinho" style={{ maxHeight: "220px", overflowY: "auto" }}>
                                     {usuariosAdmin.map((u) => (
                                         <div
                                             key={u.id}
                                             className="item-carrinho"
-                                            style={{
-                                                display: "flex",
-                                                justifyContent: "space-between",
-                                                alignItems: "center",
-                                            }}
+                                            style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}
                                         >
                                             <div>
                                                 <strong>{u.nome}</strong>
-
-                                                <span
-                                                    style={{
-                                                        marginLeft: "8px",
-                                                        fontSize: "0.85em",
-                                                        opacity: 0.8,
-                                                    }}
-                                                >
-                          {u.email} (
-                                                    {u.role === "ADMIN" ? "Administrador" : "Cliente"})
-                        </span>
+                                                <span style={{ marginLeft: "8px", fontSize: "0.85em", opacity: 0.8 }}>
+                                                    {u.email} ({u.role === "ADMIN" ? "Administrador" : "Cliente"})
+                                                </span>
                                             </div>
 
                                             {u.role !== "ADMIN" && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => promoverUsuario(u.email)}
-                                                    style={{ padding: "4px 8px", fontSize: "12px" }}
-                                                >
+                                                <button type="button" onClick={() => promoverUsuario(u.email)} style={{ padding: "4px 8px", fontSize: "12px" }}>
                                                     Tornar admin
                                                 </button>
                                             )}
@@ -1452,16 +1459,10 @@ function App() {
                                         <div className="itens-carrinho">
                                             {itensAgrupados.map((item) => (
                                                 <div className="item-carrinho" key={item.id}>
-                          <span>
-                            {item.emoji || "📦"} {item.nome} ×{" "}
-                              {item.quantidade}
-                          </span>
-
-                                                    <strong>
-                                                        {formatCurrency(
-                                                            Number(item.preco) * item.quantidade
-                                                        )}
-                                                    </strong>
+                                                    <span>
+                                                        {item.emoji || "📦"} {item.nome} × {item.quantidade}
+                                                    </span>
+                                                    <strong>{formatCurrency(Number(item.preco) * item.quantidade)}</strong>
                                                 </div>
                                             ))}
                                         </div>
@@ -1476,9 +1477,7 @@ function App() {
                                             onClick={finalizarCompra}
                                             disabled={carregandoCompra}
                                         >
-                                            {carregandoCompra
-                                                ? "Criando pedido..."
-                                                : "Finalizar Compra"}
+                                            {carregandoCompra ? "Criando pedido..." : "Finalizar Compra"}
                                         </button>
 
                                         <button
@@ -1496,7 +1495,6 @@ function App() {
                         {tela === "pagamento" && pedidoParaPagar && (
                             <>
                                 <span className="subtitulo">FINALIZAÇÃO DA COMPRA</span>
-
                                 <h2>Pagamento do pedido #{pedidoParaPagar.id}</h2>
 
                                 <div className="total-carrinho">
@@ -1504,117 +1502,47 @@ function App() {
                                     <strong>{formatCurrency(pedidoParaPagar.total)}</strong>
                                 </div>
 
+                                <StatusPedidoTracker orderId={pedidoParaPagar.id} />
+
                                 {resultadoPagamento === "approved" ? (
                                     <>
-                                        <p
-                                            role="status"
-                                            style={{
-                                                color: "#16a34a",
-                                                fontWeight: "bold",
-                                                marginTop: "16px",
-                                            }}
-                                        >
-                                            <span>✓ </span>
-                                            Pagamento aprovado com sucesso!
+                                        <p role="status" style={{ color: "#16a34a", fontWeight: "bold", marginTop: "16px" }}>
+                                            <span>✓ </span>Pagamento aprovado com sucesso!
                                         </p>
-
-                                        <p>
-                                            Seu pedido foi confirmado e seguirá para as próximas
-                                            etapas de processamento e entrega.
-                                        </p>
-
-                                        <button
-                                            className="botao-adicionar"
-                                            onClick={encerrarPagamento}
-                                        >
+                                        <p>Seu pedido foi confirmado e seguirá para o processamento.</p>
+                                        <button className="botao-adicionar" onClick={encerrarPagamento}>
                                             Continuar comprando
                                         </button>
                                     </>
                                 ) : resultadoPagamento === "rejected" ? (
                                     <>
-                                        <p
-                                            role="alert"
-                                            style={{
-                                                color: "#ef4444",
-                                                fontWeight: "bold",
-                                                marginTop: "16px",
-                                            }}
-                                        >
+                                        <p role="alert" style={{ color: "#ef4444", fontWeight: "bold", marginTop: "16px" }}>
                                             Pagamento recusado.
                                         </p>
-
-                                        <p>
-                                            O pagamento não foi aprovado. O pedido foi enviado ao
-                                            backend com o resultado da tentativa. Para tentar
-                                            novamente, volte à loja e faça um novo pedido.
-                                        </p>
-
-                                        <button
-                                            className="botao-adicionar"
-                                            onClick={encerrarPagamento}
-                                        >
+                                        <p>O pagamento não foi aprovado.</p>
+                                        <button className="botao-adicionar" onClick={encerrarPagamento}>
                                             Voltar à loja
                                         </button>
                                     </>
                                 ) : resultadoPagamento === "pending" ? (
                                     <>
-                                        <p
-                                            role="status"
-                                            style={{
-                                                color: "#d97706",
-                                                fontWeight: "bold",
-                                                marginTop: "16px",
-                                            }}
-                                        >
+                                        <p role="status" style={{ color: "#d97706", fontWeight: "bold", marginTop: "16px" }}>
                                             Pagamento aguardando confirmação.
                                         </p>
-
-                                        <p>
-                                            O Mercado Pago recebeu a solicitação, mas ainda não
-                                            confirmou a aprovação. Acompanhe a atualização do pedido
-                                            antes de realizar outra tentativa.
-                                        </p>
-
-                                        <button
-                                            className="botao-adicionar"
-                                            onClick={encerrarPagamento}
-                                        >
+                                        <button className="botao-adicionar" onClick={encerrarPagamento}>
                                             Fechar
                                         </button>
                                     </>
                                 ) : (
                                     <>
-                                        <p>
-                                            Preencha os dados do cartão para realizar o pagamento
-                                            com segurança.
-                                        </p>
-
-                                        <CardPayment
+                                        <p style={{ marginTop: "16px" }}>Preencha os dados do cartão de teste:</p>
+                                        <FormularioCartaoTeste
                                             key={pedidoParaPagar.id}
-                                            initialization={{
-                                                amount: Number(pedidoParaPagar.total),
-                                            }}
                                             onSubmit={enviarPagamento}
-                                            onError={(erroBrick) => {
-                                                console.error(
-                                                    "Erro no formulário de pagamento:",
-                                                    erroBrick
-                                                );
-                                            }}
+                                            enviando={pagamentoEnviando}
                                         />
-
-                                        {pagamentoEnviando && (
-                                            <p role="status">
-                                                Enviando pagamento. Aguarde a resposta do Mercado
-                                                Pago...
-                                            </p>
-                                        )}
-
-                                        {erroPagamento && (
-                                            <p className="erro-produtos" role="alert">
-                                                {erroPagamento}
-                                            </p>
-                                        )}
+                                        {pagamentoEnviando && <p role="status">Enviando pagamento. Aguarde...</p>}
+                                        {erroPagamento && <p className="erro-produtos" role="alert">{erroPagamento}</p>}
                                     </>
                                 )}
                             </>
@@ -1632,9 +1560,7 @@ function App() {
                                         {notificacoes.map((item) => (
                                             <div
                                                 key={item.id}
-                                                onClick={() =>
-                                                    !item.lida && marcarComoLida(item.id)
-                                                }
+                                                onClick={() => !item.lida && marcarComoLida(item.id)}
                                                 style={{
                                                     display: "flex",
                                                     flexDirection: "column",
@@ -1644,55 +1570,22 @@ function App() {
                                                     borderRadius: "8px",
                                                     marginBottom: "8px",
                                                     cursor: item.lida ? "default" : "pointer",
-                                                    backgroundColor: item.lida
-                                                        ? "rgba(255, 255, 255, 0.05)"
-                                                        : "rgba(59, 130, 246, 0.15)",
-                                                    borderLeft: item.lida
-                                                        ? "3px solid transparent"
-                                                        : "3px solid #3b82f6",
+                                                    backgroundColor: item.lida ? "rgba(255, 255, 255, 0.05)" : "rgba(59, 130, 246, 0.15)",
+                                                    borderLeft: item.lida ? "3px solid transparent" : "3px solid #3b82f6",
                                                 }}
                                             >
-                                                <div
-                                                    style={{
-                                                        display: "flex",
-                                                        justifyContent: "space-between",
-                                                        width: "100%",
-                                                    }}
-                                                >
-                                                    <strong>Pedido #{item.orderId}</strong>
-
+                                                <div style={{ display: "flex", justifyContent: "space-between", width: "100%" }}>
+                                                    <strong>Pedido #{item.orderId || item.pedidoId}</strong>
                                                     <small style={{ opacity: 0.7 }}>
-                                                        {item.timestamp
-                                                            ? new Date(item.timestamp).toLocaleTimeString(
-                                                                "pt-BR",
-                                                                {
-                                                                    hour: "2-digit",
-                                                                    minute: "2-digit",
-                                                                }
-                                                            )
-                                                            : ""}
+                                                        {item.timestamp ? new Date(item.timestamp).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : ""}
                                                     </small>
                                                 </div>
-
-                                                <span>
-                          Status: <strong>{item.status}</strong>
-                        </span>
-
-                                                <span>
-                          Valor:{" "}
-                                                    <strong>
-                            {formatCurrency(item.valorTotal)}
-                          </strong>
-                        </span>
-
+                                                <span>Status: <strong>{item.status}</strong></span>
+                                                {item.valorTotal && (
+                                                    <span>Valor: <strong>{formatCurrency(item.valorTotal)}</strong></span>
+                                                )}
                                                 {!item.lida && (
-                                                    <small
-                                                        style={{
-                                                            color: "#3b82f6",
-                                                            fontWeight: "bold",
-                                                            marginTop: "4px",
-                                                        }}
-                                                    >
+                                                    <small style={{ color: "#3b82f6", fontWeight: "bold", marginTop: "4px" }}>
                                                         • Clique para marcar como lida
                                                     </small>
                                                 )}

@@ -1,4 +1,3 @@
-
 server:
   port: 8080
 
@@ -23,6 +22,3 @@ spring:
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.springframework.kafka.support.serializer.JacksonJsonSerializer
-
-    mercadopago:
-      access-token: ${MERCADOPAGO_ACCESS_TOKEN}

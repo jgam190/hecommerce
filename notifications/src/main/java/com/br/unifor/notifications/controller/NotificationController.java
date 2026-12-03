@@ -8,7 +8,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 @RestController
-@RequestMapping // Mantenha sem valor para não duplicar com o /notifications dos métodos
+@RequestMapping
 public class NotificationController {
 
     private final NotificationService notificationService;

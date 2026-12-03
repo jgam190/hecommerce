@@ -1,4 +1,3 @@
-
 package com.br.unifor.orders.mensageria;
 
 import com.br.unifor.orders.domain.OrderRepository;
@@ -7,6 +6,7 @@ import com.br.unifor.orders.domain.model.OrderStatus;
 import com.br.unifor.orders.mensageria.dto.PagamentoProcessadoEvent;
 
 import org.springframework.kafka.annotation.KafkaListener;
+import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -14,9 +14,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class PaymentResultConsumer {
 
     private final OrderRepository orderRepository;
+    private final KafkaTemplate<String, Object> kafkaTemplate;
 
-    public PaymentResultConsumer(OrderRepository orderRepository) {
+    public PaymentResultConsumer(OrderRepository orderRepository, KafkaTemplate<String, Object> kafkaTemplate) {
         this.orderRepository = orderRepository;
+        this.kafkaTemplate = kafkaTemplate;
     }
 
     @KafkaListener(
@@ -25,55 +27,38 @@ public class PaymentResultConsumer {
     )
     @Transactional
     public void consumirResultadoPagamento(PagamentoProcessadoEvent event) {
+        if (event == null || event.pedidoId() == null) {
+            System.err.println("ERRO: Evento ou pedidoId veio nulo!");
+            return;
+        }
 
-        System.out.println(
-                "Resultado recebido para o pedido: " + event.pedidoId()
-        );
+        System.out.println("Resultado de pagamento recebido para o pedido: " + event.pedidoId());
 
         Long pedidoId;
-
         try {
             pedidoId = Long.valueOf(event.pedidoId());
         } catch (NumberFormatException e) {
-            throw new IllegalArgumentException(
-                    "ID de pedido inválido: " + event.pedidoId(), e
-            );
+            System.err.println("ID de pedido inválido: " + event.pedidoId());
+            return;
         }
 
         Order order = orderRepository.findById(pedidoId)
-                .orElseThrow(() -> new IllegalArgumentException(
-                        "Pedido não encontrado: " + pedidoId
-                ));
+                .orElseThrow(() -> new IllegalArgumentException("Pedido não encontrado: " + pedidoId));
 
-        if ("APROVADO".equalsIgnoreCase(event.statusPagamento())) {
+        String status = event.statusPagamento() != null ? event.statusPagamento().toUpperCase() : "";
 
+        if ("APROVADO".equals(status) || "APPROVED".equals(status) || "PAID".equals(status)) {
             order.setStatus(OrderStatus.PAID);
-
-        } else if ("RECUSADO".equalsIgnoreCase(event.statusPagamento())) {
-
+        } else if ("RECUSADO".equals(status) || "REJECTED".equals(status) || "CANCELLED".equals(status)) {
             order.setStatus(OrderStatus.CANCELLED);
-
-        } else if ("PENDENTE".equalsIgnoreCase(event.statusPagamento())) {
-
-            System.out.println(
-                    "Pagamento ainda pendente para o pedido: " + pedidoId
-            );
-
-            return;
-
         } else {
-
-            throw new IllegalArgumentException(
-                    "Status de pagamento desconhecido: "
-                            + event.statusPagamento()
-            );
+            System.err.println("Status de pagamento mantido/desconhecido: " + status);
+            return;
         }
 
         orderRepository.save(order);
+        System.out.println("Pedido " + pedidoId + " atualizado no banco para status: " + order.getStatus());
 
-        System.out.println(
-                "Pedido " + pedidoId
-                        + " atualizado para: " + order.getStatus()
-        );
+        kafkaTemplate.send("status-pedidos-topic", pedidoId.toString(), order.getStatus().name());
     }
 }

@@ -10,13 +10,8 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/**
- * Teste unitário simplificado do controller.
- * Usa um OrderService "mock" simples para injetar no controller.
- */
 class OrderControllerTest {
 
-    // OrderService "mock" - implementação mínima
     private static class MockOrderService implements OrderService {
         @Override
         public OrderResponse createOrder(OrderRequest request) {

@@ -3,9 +3,6 @@ package com.br.unifor.orders.domain.model;
 import jakarta.persistence.*;
 import java.math.BigDecimal;
 
-/**
- * Item de pedido (linha de produto dentro de um pedido).
- */
 @Entity
 @Table(name = "itens_pedido")
 public class OrderItem {
@@ -30,7 +27,6 @@ public class OrderItem {
     @Column(nullable = false, precision = 10, scale = 2)
     private BigDecimal subtotal;
 
-    // Getters e Setters
 
     public Long getId() {
         return id;

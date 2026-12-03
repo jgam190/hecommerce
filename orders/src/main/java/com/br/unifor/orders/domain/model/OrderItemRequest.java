@@ -1,8 +1,5 @@
 package com.br.unifor.orders.domain.model;
 
-/**
- * DTO de linha de item dentro de um pedido.
- */
 public class OrderItemRequest {
     private String productId;
     private Integer quantity;

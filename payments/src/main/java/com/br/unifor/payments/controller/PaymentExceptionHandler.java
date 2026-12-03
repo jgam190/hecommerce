@@ -12,14 +12,14 @@ import java.util.Map;
 
 /**
  * Transforma as falhas do fluxo de pagamento em respostas legíveis.
- * Sem isso, qualquer erro (Mercado Pago, Orders, validação) vira um 500 sem explicação.
+ * Sem isso, qualquer erro (Orders, validação) vira um 500 sem explicação.
  */
 @RestControllerAdvice
 public class PaymentExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(PaymentExceptionHandler.class);
 
-    // Erro devolvido por um serviço externo (Mercado Pago ou Orders).
+    // Erro devolvido por outro serviço (Orders).
     @ExceptionHandler(RestClientResponseException.class)
     public ResponseEntity<Map<String, Object>> handleExterno(RestClientResponseException ex) {
         log.error("Falha ao chamar serviço externo. status={} corpo={}",

@@ -10,7 +10,6 @@ import com.br.unifor.orders.domain.model.OrderRequest;
 import com.br.unifor.orders.domain.model.OrderResponse;
 import com.br.unifor.orders.domain.model.OrderStatus;
 import com.br.unifor.orders.domain.model.ProdutoDto;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -22,10 +21,6 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-/**
- * Teste do serviço de pedido usando Mockito para mockar dependências.
- * Sem dependência de contexto Spring completo.
- */
 class DefaultOrderServiceTest {
 
     private DefaultOrderService orderService;
@@ -33,11 +28,9 @@ class DefaultOrderServiceTest {
     private ProductClient mockProductClient;
     private OrderRepository mockOrderRepo;
     private OrderEventPublisher mockEventPublisher;
-    private SimpleMeterRegistry meterRegistry;
 
     @BeforeEach
     void setUp() {
-        // Criar um pedido mock
         mockOrder = new Order();
         mockOrder.setId(1L);
         mockOrder.setUserId("user-123");
@@ -45,7 +38,6 @@ class DefaultOrderServiceTest {
         mockOrder.setTotal(BigDecimal.valueOf(49.99));
         mockOrder.setCreatedAt(java.time.LocalDateTime.now());
 
-        // Mock do OrderRepository com Mockito
         mockOrderRepo = mock(OrderRepository.class);
         when(mockOrderRepo.save(any(Order.class))).thenAnswer(invocation -> {
             Order order = invocation.getArgument(0);
@@ -60,7 +52,6 @@ class DefaultOrderServiceTest {
         when(mockOrderRepo.findActiveById(anyLong())).thenReturn(Optional.empty());
         when(mockOrderRepo.findActiveById(1L)).thenReturn(Optional.of(mockOrder));
 
-        // Mock do ProductClient com Mockito
         mockProductClient = mock(ProductClient.class);
         ProdutoDto produtoDto = new ProdutoDto();
         produtoDto.setId("produto-1");
@@ -70,12 +61,9 @@ class DefaultOrderServiceTest {
         when(mockProductClient.findProductById("produto-1")).thenReturn(produtoDto);
         when(mockProductClient.findProductById(anyString())).thenReturn(produtoDto);
 
-        // Publisher de eventos mock
         mockEventPublisher = mock(OrderEventPublisher.class);
-        meterRegistry = new SimpleMeterRegistry();
 
-        // Instanciar o serviço com os mocks
-        this.orderService = new DefaultOrderService(mockOrderRepo, mockProductClient, mockEventPublisher, meterRegistry);
+        this.orderService = new DefaultOrderService(mockOrderRepo, mockProductClient, mockEventPublisher);
     }
 
     @Test
@@ -115,8 +103,6 @@ class DefaultOrderServiceTest {
                         && "produto-1".equals(order.getItems().get(0).getProductId())
                         && new BigDecimal("39.98").equals(order.getItems().get(0).getSubtotal())));
         verify(mockEventPublisher).publishOrderCreated(any(Order.class));
-        assertEquals(1.0, meterRegistry.counter("orders.created").count());
-        assertEquals(1, meterRegistry.timer("orders.creation.duration", "outcome", "success").count());
     }
 
     @Test
@@ -127,7 +113,5 @@ class DefaultOrderServiceTest {
 
         assertThrows(IllegalArgumentException.class, () -> orderService.createOrder(request));
         verify(mockOrderRepo, never()).save(any(Order.class));
-        assertEquals(1.0, meterRegistry.counter("orders.creation.failed").count());
-        assertEquals(1, meterRegistry.timer("orders.creation.duration", "outcome", "failure").count());
     }
 }

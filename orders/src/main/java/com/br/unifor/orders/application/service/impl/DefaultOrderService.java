@@ -12,9 +12,6 @@ import com.br.unifor.orders.domain.model.OrderItemResponse;
 import com.br.unifor.orders.domain.model.ProdutoDto;
 import com.br.unifor.orders.domain.model.OrderItemRequest;
 import com.br.unifor.orders.domain.model.OrderStatus;
-import io.micrometer.core.instrument.Counter;
-import io.micrometer.core.instrument.MeterRegistry;
-import io.micrometer.core.instrument.Timer;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.stereotype.Service;
 import java.math.BigDecimal;
@@ -27,53 +24,18 @@ public class DefaultOrderService implements OrderService {
     private final OrderRepository orderRepository;
     private final ProductClient productClient;
     private final OrderEventPublisher orderEventPublisher;
-        private final MeterRegistry meterRegistry;
-        private final Counter ordersCreated;
-        private final Counter orderCreationFailures;
-        private final Timer successfulOrderCreationTimer;
-        private final Timer failedOrderCreationTimer;
 
     public DefaultOrderService(OrderRepository orderRepository,
                                ProductClient productClient,
-                       OrderEventPublisher orderEventPublisher,
-                       MeterRegistry meterRegistry) {
+                               OrderEventPublisher orderEventPublisher) {
         this.orderRepository = orderRepository;
         this.productClient = productClient;
         this.orderEventPublisher = orderEventPublisher;
-        this.meterRegistry = meterRegistry;
-        this.ordersCreated = Counter.builder("orders.created")
-            .description("Total de pedidos criados")
-            .register(meterRegistry);
-        this.orderCreationFailures = Counter.builder("orders.creation.failed")
-            .description("Total de falhas na criação de pedidos")
-            .register(meterRegistry);
-        this.successfulOrderCreationTimer = Timer.builder("orders.creation.duration")
-            .description("Duração da criação de pedidos")
-            .tag("outcome", "success")
-            .register(meterRegistry);
-        this.failedOrderCreationTimer = Timer.builder("orders.creation.duration")
-            .description("Duração da criação de pedidos")
-            .tag("outcome", "failure")
-            .register(meterRegistry);
     }
 
     @Override
     @Transactional
     public OrderResponse createOrder(OrderRequest request) {
-        Timer.Sample sample = Timer.start(meterRegistry);
-        try {
-            OrderResponse response = createOrderInternal(request);
-            ordersCreated.increment();
-            sample.stop(successfulOrderCreationTimer);
-            return response;
-        } catch (RuntimeException exception) {
-            orderCreationFailures.increment();
-            sample.stop(failedOrderCreationTimer);
-            throw exception;
-        }
-    }
-
-    private OrderResponse createOrderInternal(OrderRequest request) {
         if (request == null || request.getUserId() == null || request.getUserId().isBlank()) {
             throw new IllegalArgumentException("Usuário do pedido é obrigatório");
         }

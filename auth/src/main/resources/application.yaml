@@ -2,19 +2,4 @@ spring:
   application:
     name: auth
   mongodb:
-   uri: ${SPRING_MONGODB_URI:mongodb://localhost:27017/authdb}
-
-management:
-  endpoints:
-    web:
-      exposure:
-        include: health, info, metrics, prometheus
-  endpoint:
-    health:
-      show-details: never
-  metrics:
-    tags:
-      application: ${spring.application.name}
-    distribution:
-      percentiles-histogram:
-        "[http.server.requests]": true
+    uri: ${SPRING_MONGODB_URI:mongodb://localhost:27017/authdb}

@@ -4,9 +4,6 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * DTO de saída para resposta de pedido.
- */
 public class OrderResponse {
     private Long id;
     private String userId;

@@ -2,10 +2,6 @@ package com.br.unifor.orders.domain.model;
 
 import java.math.BigDecimal;
 
-/**
- * DTO simplificado para transferência de produto do catálogo.
- * Apenas os campos necessários para o serviço de Pedidos (preço).
- */
 public class ProdutoDto {
     private String id;
     private String nome;

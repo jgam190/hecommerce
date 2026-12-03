@@ -6,9 +6,6 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Entidade que representa um Pedido do HeCommerce.
- */
 @Entity
 @Table(name = "pedidos")
 public class Order {
@@ -50,7 +47,6 @@ public class Order {
         this.updatedAt = LocalDateTime.now();
     }
 
-    // Getters e Setters
 
     public Long getId() {
         return id;

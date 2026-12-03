@@ -7,17 +7,14 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
 
-/**
- * Implementação do OrderEventPublisher utilizando Kafka para publicar eventos de pedido.
- */
 public class KafkaOrderEventPublisher implements OrderEventPublisher {
 
     private static final Logger logger = LoggerFactory.getLogger(KafkaOrderEventPublisher.class);
     private static final String TOPICO_PEDIDO_CRIADO = "pedido-criado-topic";
 
-    private final KafkaTemplate<String, PedidoEvent> kafkaTemplate;
+    private final KafkaTemplate<String, Object> kafkaTemplate;
 
-    public KafkaOrderEventPublisher(KafkaTemplate<String, PedidoEvent> kafkaTemplate) {
+    public KafkaOrderEventPublisher(KafkaTemplate<String, Object> kafkaTemplate) {
         this.kafkaTemplate = kafkaTemplate;
     }
 

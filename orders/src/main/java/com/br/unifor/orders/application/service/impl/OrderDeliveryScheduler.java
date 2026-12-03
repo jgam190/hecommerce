@@ -12,18 +12,15 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 
-/**
- * Simula as etapas de entrega após a aprovação do pagamento.
- * Os prazos são calculados a partir de updatedAt, persistido no PostgreSQL.
- */
+
 @Component
 public class OrderDeliveryScheduler {
 
     private static final Logger log = LoggerFactory.getLogger(OrderDeliveryScheduler.class);
 
-    // Altere estes valores para modificar os tempos da simulação.
-    private static final long MINUTOS_ATE_SAIR_PARA_ENTREGA = 2;
-    private static final long MINUTOS_ATE_ENTREGA = 2;
+
+    private static final long MINUTOS_ATE_SAIR_PARA_ENTREGA = 1;
+    private static final long MINUTOS_ATE_ENTREGA = 1;
 
     private final OrderRepository orderRepository;
 
@@ -31,7 +28,7 @@ public class OrderDeliveryScheduler {
         this.orderRepository = orderRepository;
     }
 
-    // Verifica os pedidos a cada 5 segundos; não cria uma thread por pedido.
+
     @Scheduled(fixedDelay = 5000)
     @Transactional
     public void atualizarEtapasDeEntrega() {

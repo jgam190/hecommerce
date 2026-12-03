@@ -1,3 +1,4 @@
+
 :root {
   font-family: Inter, Arial, sans-serif;
   color: #202820;
@@ -594,7 +595,6 @@ a {
   margin: 15px auto 0;
 }
 
-/* Histórico recente exibido ao focar na busca */
 
 .campo-busca.busca-aberta {
   z-index: 30;

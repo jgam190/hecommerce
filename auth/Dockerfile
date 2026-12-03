@@ -4,7 +4,7 @@ WORKDIR /app
 
 COPY . .
 
-RUN bash ./gradlew bootJar
+RUN ./gradlew bootJar
 
 EXPOSE 8080
 

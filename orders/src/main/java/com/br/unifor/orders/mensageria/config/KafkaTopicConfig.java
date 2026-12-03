@@ -5,9 +5,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.config.TopicBuilder;
 
-/**
- * Configuração de tópicos Kafka.
- */
 @Configuration
 public class KafkaTopicConfig {
 
@@ -22,6 +19,14 @@ public class KafkaTopicConfig {
     @Bean
     public NewTopic pagamentoProcessadoTopic() {
         return TopicBuilder.name("pagamento-processado-topic")
+                .partitions(3)
+                .replicas(1)
+                .build();
+    }
+
+    @Bean
+    public NewTopic statusPedidosTopic() {
+        return TopicBuilder.name("status-pedidos-topic")
                 .partitions(3)
                 .replicas(1)
                 .build();

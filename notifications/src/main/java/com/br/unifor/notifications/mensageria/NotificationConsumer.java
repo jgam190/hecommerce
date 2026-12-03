@@ -20,4 +20,12 @@ public class NotificationConsumer {
     public void consumirEventoPedido(PedidoEvent evento) {
         notificationService.processarNotificacao(evento);
     }
+
+    @KafkaListener(
+            topics = "status-pedidos-topic",
+            groupId = "notification-group"
+    )
+    public void consumirAtualizacaoStatus(String status) {
+        System.out.println(" [Notificação] Notificação de mudança de status recebida do Kafka: " + status);
+    }
 }
