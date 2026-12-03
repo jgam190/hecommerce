@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import "./App.css";
 import FormularioCartaoTeste from "./FormularioCartaoTeste.jsx";
 
@@ -12,31 +12,54 @@ function formatCurrency(value) {
     });
 }
 
+function chaveDoHistorico(sessao) {
+    return `hecommerce_search_history_${sessao?.usuario?.id || "guest"}`;
+}
+
+function carregarHistoricoLocal(chave) {
+    try {
+        const salvo = JSON.parse(localStorage.getItem(chave) || "[]");
+        return Array.isArray(salvo) ? salvo : [];
+    } catch {
+        return [];
+    }
+}
+
 function StatusPedidoTracker({ orderId }) {
     const [order, setOrder] = useState(null);
     const [loading, setLoading] = useState(true);
     const [erro, setErro] = useState("");
 
-    const buscarStatus = async () => {
-        try {
-            const res = await fetch(`${API_BASE}/orders/${orderId}`);
-            if (!res.ok) throw new Error("Falha ao buscar status do pedido.");
-            const data = await res.json();
-            setOrder(data);
-            setErro("");
-        } catch (err) {
-            setErro(err.message);
-        } finally {
-            setLoading(false);
-        }
-    };
+    const buscarStatus = useCallback((signal) => {
+        return fetch(`${API_BASE}/orders/${orderId}`, { signal })
+            .then(res => {
+                if (!res.ok) throw new Error("Falha ao buscar status do pedido.");
+                return res.json();
+            })
+            .then(data => {
+                if (signal?.aborted) return;
+                setOrder(data);
+                setErro("");
+            })
+            .catch(err => {
+                if (!signal?.aborted) setErro(err.message);
+            })
+            .finally(() => {
+                if (!signal?.aborted) setLoading(false);
+            });
+    }, [orderId]);
 
     useEffect(() => {
         if (!orderId) return;
-        buscarStatus();
-        const interval = setInterval(buscarStatus, 5000);
-        return () => clearInterval(interval);
-    }, [orderId]);
+        const controller = new AbortController();
+        const atualizar = () => buscarStatus(controller.signal);
+        atualizar();
+        const interval = setInterval(atualizar, 5000);
+        return () => {
+            clearInterval(interval);
+            controller.abort();
+        };
+    }, [orderId, buscarStatus]);
 
     const etapas = [
         { chaves: ["PENDING", "PENDENTE"], rotulo: "Pendente" },
@@ -84,7 +107,7 @@ function StatusPedidoTracker({ orderId }) {
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
                 <strong>Acompanhamento do Pedido #{orderId}</strong>
                 <button
-                    onClick={buscarStatus}
+                    onClick={() => buscarStatus()}
                     style={{ background: "none", border: "none", color: "#3b82f6", cursor: "pointer", fontSize: "12px" }}
                 >
                     ↻ Atualizar agora
@@ -138,7 +161,7 @@ function StatusPedidoTracker({ orderId }) {
 function App() {
     const [busca, setBusca] = useState("");
     const [buscaAberta, setBuscaAberta] = useState(false);
-    const [historicoBusca, setHistoricoBusca] = useState([]);
+    const [historicoBusca, setHistoricoBusca] = useState(() => carregarHistoricoLocal(chaveDoHistorico(null)));
     const [historicoCarregando, setHistoricoCarregando] = useState(false);
     const [tela, setTela] = useState("");
     const [carrinho, setCarrinho] = useState([]);
@@ -179,28 +202,33 @@ function App() {
     const [usuariosAdminErro, setUsuariosAdminErro] = useState("");
     const [usuariosAdminMsg, setUsuariosAdminMsg] = useState("");
 
-    async function carregarNotificacoes() {
-        if (!sessao?.token) return;
-        try {
-            const resposta = await fetch(`${API_BASE}/notifications`, {
-                headers: { Authorization: `Bearer ${sessao.token}` },
-            });
-            if (resposta.ok) {
-                const dados = await resposta.json();
-                setNotificacoes(dados);
-            }
-        } catch {
-            // Falha silenciosa de polling
-        }
-    }
-
+    const token = sessao?.token;
     useEffect(() => {
-        if (sessao?.token) {
-            carregarNotificacoes();
-            const interval = setInterval(carregarNotificacoes, 5000);
-            return () => clearInterval(interval);
+        if (!token) return;
+        const controller = new AbortController();
+
+        async function carregarNotificacoes() {
+            try {
+                const resposta = await fetch(`${API_BASE}/notifications`, {
+                    headers: { Authorization: `Bearer ${token}` },
+                    signal: controller.signal,
+                });
+                if (resposta.ok) {
+                    const dados = await resposta.json();
+                    if (!controller.signal.aborted) setNotificacoes(dados);
+                }
+            } catch {
+                // Falha silenciosa de polling
+            }
         }
-    }, [sessao]);
+
+        carregarNotificacoes();
+        const interval = setInterval(carregarNotificacoes, 5000);
+        return () => {
+            clearInterval(interval);
+            controller.abort();
+        };
+    }, [token]);
 
     async function carregarMeusPedidos() {
         if (!sessao?.token || !sessao?.usuario?.id) return;
@@ -228,8 +256,45 @@ function App() {
         }
     }
 
+    const chaveHistoricoLocal = chaveDoHistorico(sessao);
+
+    const carregarHistoricoBusca = useCallback(async (sessaoAtual) => {
+        const token = sessaoAtual?.token;
+        const chave = chaveDoHistorico(sessaoAtual);
+        if (token && sessionStorage.getItem(SESSION_KEY) !== token) return;
+
+        const local = carregarHistoricoLocal(chave);
+        setHistoricoBusca(local);
+
+        setHistoricoCarregando(Boolean(token));
+        if (!token) return;
+
+        try {
+            const resposta = await fetch(`${API_BASE}/products/history`, {
+                headers: { Authorization: `Bearer ${token}` },
+            });
+
+            if (resposta.ok) {
+                const dados = await resposta.json();
+                if (sessionStorage.getItem(SESSION_KEY) !== token) return;
+                setHistoricoBusca(dados);
+                localStorage.setItem(chave, JSON.stringify(dados));
+            }
+        } catch {
+            // Mantém backup local
+        } finally {
+            if (sessionStorage.getItem(SESSION_KEY) === token) setHistoricoCarregando(false);
+        }
+    }, []);
+
+    const atualizarSessao = useCallback((novaSessao) => {
+        setSessao(novaSessao);
+        carregarHistoricoBusca(novaSessao);
+    }, [carregarHistoricoBusca]);
+
     useEffect(() => {
         const token = sessionStorage.getItem(SESSION_KEY);
+
         if (!token) return;
 
         fetch(`${API_BASE}/auth/me`, {
@@ -237,50 +302,14 @@ function App() {
         })
             .then(async (res) => {
                 if (!res.ok) throw new Error("Sessão expirada");
-                setSessao({
+
+                atualizarSessao({
                     token,
                     usuario: await res.json(),
                 });
             })
             .catch(() => sessionStorage.removeItem(SESSION_KEY));
-    }, []);
-
-    const chaveHistoricoLocal = sessao?.usuario?.id
-        ? `hecommerce_search_history_${sessao.usuario.id}`
-        : "hecommerce_search_history_guest";
-
-    function carregarHistoricoLocal() {
-        try {
-            const salvo = JSON.parse(localStorage.getItem(chaveHistoricoLocal) || "[]");
-            return Array.isArray(salvo) ? salvo : [];
-        } catch {
-            return [];
-        }
-    }
-
-    async function carregarHistoricoBusca() {
-        const local = carregarHistoricoLocal();
-        setHistoricoBusca(local);
-
-        if (!sessao?.token) return;
-        setHistoricoCarregando(true);
-
-        try {
-            const resposta = await fetch(`${API_BASE}/products/history`, {
-                headers: { Authorization: `Bearer ${sessao.token}` },
-            });
-
-            if (resposta.ok) {
-                const dados = await resposta.json();
-                setHistoricoBusca(dados);
-                localStorage.setItem(chaveHistoricoLocal, JSON.stringify(dados));
-            }
-        } catch {
-            // Mantém backup local
-        } finally {
-            setHistoricoCarregando(false);
-        }
-    }
+    }, [atualizarSessao]);
 
     async function registrarPesquisa(termo) {
         const texto = (termo || busca).trim();
@@ -291,7 +320,7 @@ function App() {
             searchedAt: new Date().toISOString(),
         };
 
-        const atual = carregarHistoricoLocal().filter(
+        const atual = carregarHistoricoLocal(chaveHistoricoLocal).filter(
             (item) => item.term?.toLowerCase() !== texto.toLowerCase()
         );
 
@@ -323,7 +352,7 @@ function App() {
                     },
                     body: JSON.stringify({ term: texto }),
                 });
-                carregarHistoricoBusca();
+                carregarHistoricoBusca(sessao);
             } catch {
                 // Preserva estado
             }
@@ -352,11 +381,6 @@ function App() {
         setBuscaAberta(false);
         registrarPesquisa(termo);
     }
-
-    useEffect(() => {
-        carregarHistoricoBusca();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [sessao?.usuario?.id]);
 
     async function carregarProdutos() {
         setCarregando(true);
@@ -473,7 +497,7 @@ function App() {
 
             if (dados.token) {
                 sessionStorage.setItem(SESSION_KEY, dados.token);
-                setSessao(dados);
+                atualizarSessao(dados);
                 setTela("");
             } else if (cadastro) {
                 setTela("login");
@@ -487,7 +511,7 @@ function App() {
 
     async function sair() {
         const token = sessao?.token;
-        setSessao(null);
+        atualizarSessao(null);
         sessionStorage.removeItem(SESSION_KEY);
         setTela("");
 
@@ -715,13 +739,6 @@ function App() {
         }
     }
 
-    useEffect(() => {
-        if (tela === "admin" && sessao?.usuario.role === "ADMIN") {
-            carregarUsuariosAdmin();
-        }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [tela, sessao]);
-
     return (
         <div className="site">
             <header className="cabecalho">
@@ -782,7 +799,7 @@ function App() {
                                     onClick={() => {
                                         setBuscaAberta(false);
                                         setTela("perfil");
-                                        carregarHistoricoBusca();
+                                        carregarHistoricoBusca(sessao);
                                     }}
                                 >
                                     Ver histórico completo
@@ -799,7 +816,7 @@ function App() {
                                 className="botao-entrar"
                                 onClick={() => {
                                     setTela("perfil");
-                                    carregarHistoricoBusca();
+                                    carregarHistoricoBusca(sessao);
                                 }}
                             >
                                 {sessao.usuario.nome}{" "}
@@ -823,6 +840,7 @@ function App() {
                                         setAdminErro("");
                                         setAdminMensagem("");
                                         setTela("admin");
+                                        carregarUsuariosAdmin();
                                     }}
                                 >
                                     Administração
